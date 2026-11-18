@@ -3,64 +3,118 @@ import Network
 
 // MARK: - The browser extension's line to the app
 //
-// The Spider Buddy extension (Extension/ in the repo), where it is added to
-// a browser, tells the app two things about the page it is climbing that a
-// picture cannot: how far each part of it has scrolled, exactly and as it
-// happens, and when it has changed. The pictures still say where the
-// ledges are (see WebPages.swift); this says where they have got to since,
-// and when to look again.
+// The Spider Buddy extension (Extension/ in the repo), added to a browser,
+// tells the app what a picture of the page could only guess at: where the
+// boxes on the page are — the cards, bars, pictures, buttons and ruled
+// lines you can see — and where they have got to, frame by frame, as the
+// page scrolls. The app lays ledges along them (see ContentSurfaces.swift).
 //
 // The line is a WebSocket on 127.0.0.1 only — nothing outside the Mac can
-// reach it — taking only browser extensions (a page cannot pose as one:
-// the browser sets where a connection comes from). What comes over it is
-// positions and sizes, never anything on the page.
+// reach it — taking only the Spider Buddy extension itself (the browser
+// says which extension a connection comes from, and neither a page nor
+// another extension can pose as it: its identity is fixed by the key in
+// its manifest). What comes over it is positions and sizes, and the name
+// of the site (to keep out of the ones you say to): never anything on the
+// page. What goes back is whether to report at all, and that list of
+// sites — which is nobody else's to read, or to change.
 
 final class PageBridge {
-    /// A part of a page that scrolls (0 is the page itself), as the page
-    /// last laid it out: where it shows, in the page's own pixels from the
-    /// top left of the window's page area, and what it is carried by when
-    /// something else scrolls (0 the page, -1 nothing).
-    struct Scroller {
+    /// A box on a page, as the page has it: in the page's own pixels from
+    /// the top left of the window's page area, y going down.
+    struct Box: Equatable {
         var id: Int
-        var carrier: Int
         var rect: CGRect
-        /// How far it had scrolled when it was laid out.
-        var offset: CGPoint
+        /// The part of the page area it can show in (what scrolls it cuts
+        /// it off at its edges).
+        var clip: CGRect
+        var flags: Int
+        var radius: CGFloat
+
+        static let line = 1, floating = 2, media = 4, control = 8, noTop = 16
     }
 
-    /// One page as the extension last described it.
-    struct Page {
+    /// A page: which browser (the line it came in on) and which tab.
+    struct Key: Hashable {
+        var line: Int
         var tab: Int
-        /// The browser window it is in, as the browser has it (screen points,
-        /// from the top left of the main display).
-        var window: CGRect
-        /// The page area, in the page's pixels, and how many of them to a
-        /// device pixel.
-        var viewport: CGSize
-        var dpr: CGFloat
-        var scrollers: [Int: Scroller] = [:]
-        /// Parts that stay put when the page scrolls, in the page's pixels.
-        var fixed: [CGRect] = []
-        /// How far each part has scrolled now.
-        var offsets: [Int: CGPoint] = [:]
-        var laidOutAt: CFTimeInterval = 0
     }
 
-    private(set) var pages: [Int: Page] = [:]
-    /// Whether an extension is on the line at all.
-    private(set) var connected = false
-    /// A page scrolled: which tab.
-    var onScroll: ((Int) -> Void)?
-    /// A page changed, or was laid out afresh: look at it again.
-    var onChange: ((Int) -> Void)?
+    /// A browser window as the browser has it: screen points from the top
+    /// left of the main display.
+    struct Window: Equatable {
+        var id: Int
+        var frame: CGRect
+        var state: String
+        var focused: Bool
+    }
 
-    static let ports: [UInt16] = [47219, 47220, 47221]
+    /// The page showing in a window, as it last described itself.
+    struct Page {
+        var key: Key
+        var window: Int
+        var host: String
+        /// Screen points to one of the page's pixels (the tab's zoom).
+        var zoom: CGFloat = 1
+        /// The page area and the whole window, in the page's pixels and in
+        /// points.
+        var view: CGSize = .zero
+        var outer: CGSize = .zero
+        /// Where the page area starts inside the window (points, from its
+        /// top left), once the pointer has been over it to tell.
+        var inset: CGPoint?
+        var boxes: [Box] = []
+        /// Why there are none: "hidden" (covered, or another tab's turn),
+        /// "film" (something on it has gone full screen).
+        var why: String?
+    }
+
+    private(set) var pages: [Key: Page] = [:]
+    /// Each browser's windows, the tab showing in each, and the windows
+    /// showing a site to keep out of.
+    private(set) var windows: [Int: [Window]] = [:]
+    private(set) var showing: [Key: Int] = [:]
+    private(set) var keptOut: [Int: Set<Int>] = [:]
+    /// Whether an extension is on the line at all.
+    var connected: Bool { !lines.isEmpty }
+    /// A page's boxes changed: found afresh, or moved by a scroll.
+    var onBoxes: ((Key) -> Void)?
+    /// The windows, or which pages are showing in them, changed.
+    var onState: (() -> Void)?
+    /// From the extension's own little window: keep out of this site, or
+    /// no longer.
+    var onKeepOut: ((String, Bool) -> Void)?
+    /// A browser came on the line, or went off it.
+    var onConnection: (() -> Void)?
+    /// An extension said which version it is (as it comes on the line).
+    var onVersion: ((_ line: Int, _ version: String) -> Void)?
+
+    /// Tells the extension on a line to start itself again from the files
+    /// it was loaded from (which the app has just brought up to date).
+    func reload(line: Int) { send(["type": "reload"], to: line) }
+
+    /// (SPIDER_PAGE_PORT=n, for testing: that one port instead, so a test
+    /// run and an extension built to match keep to themselves.)
+    static let ports: [UInt16] = ProcessInfo.processInfo.environment["SPIDER_PAGE_PORT"].flatMap { UInt16($0) }.map { [$0] }
+        ?? [47219, 47220, 47221]
+    /// Who the extension is, in every browser it is added to: the name a
+    /// browser makes of the key in Extension/manifest.json. (The Chrome Web
+    /// Store gives a published one a name of its own: that goes here too,
+    /// when there is one.)
+    static let extensions: Set<String> = ["iokbniboloadkmfjlikjdiofbcfhfadc"]
+    /// The most browsers on the line at once, the most pages kept for each,
+    /// and the biggest message taken (a page's boxes are a few thousand
+    /// characters).
+    private static let mostLines = 8
+    private static let mostPages = 48
+    private static let biggest = 256 * 1024
     private var listener: NWListener?
-    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var connections: [Int: NWConnection] = [:]
+    /// The lines that are up (main thread's copy).
+    private var lines: Set<Int> = []
+    private var nextLine = 1
     private let queue = DispatchQueue(label: "spider.bridge", qos: .userInitiated)
-    /// Windows the app is climbing, as the browser would give them.
-    private var wanted: [CGRect] = []
     private var portIndex = 0
+    private var config: (on: Bool, blocked: [String]) = (false, [])
 
     var running: Bool { listener != nil }
 
@@ -68,10 +122,18 @@ final class PageBridge {
         guard listener == nil else { return }
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
-        // Browser extensions only: a page's own scripts come from its site.
+        ws.maximumMessageSize = PageBridge.biggest
+        // The extension only. (SPIDER_PAGE_ANY_ORIGIN=1, for testing: any
+        // extension, and who each was is said.)
+        let anyone = ProcessInfo.processInfo.environment["SPIDER_PAGE_ANY_ORIGIN"] == "1"
         ws.setClientRequestHandler(queue) { _, headers in
             let origin = headers.first { $0.name.lowercased() == "origin" }?.value ?? ""
-            let ok = ["chrome-extension://", "moz-extension://", "safari-web-extension://"].contains { origin.hasPrefix($0) }
+            let prefix = "chrome-extension://"
+            var ok = origin.hasPrefix(prefix) && PageBridge.extensions.contains(String(origin.dropFirst(prefix.count)))
+            if anyone {
+                fputs("inside: a line from \(origin)\(ok ? "" : " (not the extension)")\n", stderr)
+                ok = origin.hasPrefix(prefix)
+            }
             return NWProtocolWebSocket.Response(status: ok ? .accept : .reject, subprotocol: nil)
         }
         let params = NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
@@ -105,135 +167,209 @@ final class PageBridge {
             self?.connections = [:]
         }
         pages = [:]
-        connected = false
+        windows = [:]
+        showing = [:]
+        keptOut = [:]
+        lines = []
     }
 
-    /// The windows being climbed, in the app's own terms (AppKit screen
-    /// points): the extension is told, so only their pages report.
-    func want(_ frames: [CGRect]) {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let rects = frames.map { CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height).integral }
-        guard rects != wanted else { return }
-        wanted = rects
-        sendWant()
+    /// What the extension is to do: report at all, and the sites whose
+    /// pages it is never to ask anything of.
+    func configure(on: Bool, blocked: [String]) {
+        guard on != config.on || blocked != config.blocked else { return }
+        config = (on, blocked)
+        broadcast(configMessage)
     }
 
-    private func sendWant() {
-        let list = wanted.map { ["left": $0.minX, "top": $0.minY, "width": $0.width, "height": $0.height] }
-        broadcast(["type": "want", "windows": list])
+    private var configMessage: [String: Any] { ["type": "config", "on": config.on, "blocked": config.blocked] }
+
+    /// The browser window a page is showing in.
+    func window(of page: Page) -> Window? {
+        windows[page.key.line]?.first { $0.id == page.window }
     }
 
-    /// The page the extension says is showing in a window (AppKit frame).
-    func page(in frame: CGRect) -> Page? {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let r = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
-        return pages.values.first { p in
-            abs(p.window.minX - r.minX) <= 6 && abs(p.window.minY - r.minY) <= 6
-                && abs(p.window.width - r.width) <= 6 && abs(p.window.height - r.height) <= 6
-        }
+    /// The page showing in one of a browser's windows.
+    func page(line: Int, window: Int) -> Page? {
+        pages.values.first { $0.key.line == line && $0.window == window }
     }
 
     // MARK: The line
 
     private func accept(_ c: NWConnection) {
-        let key = ObjectIdentifier(c)
-        connections[key] = c
+        guard connections.count < PageBridge.mostLines else { c.cancel(); return }
+        let line = nextLine
+        nextLine += 1
+        connections[line] = c
         c.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready:
                 DispatchQueue.main.async {
-                    self?.connected = true
-                    self?.sendWant()
+                    guard let self else { return }
+                    self.lines.insert(line)
+                    self.send(self.configMessage, to: line)
+                    self.onConnection?()
                 }
             case .failed, .cancelled:
-                self?.queue.async {
-                    self?.connections[key] = nil
-                    let any = !(self?.connections.isEmpty ?? true)
-                    DispatchQueue.main.async {
-                        self?.connected = any
-                        if !any { self?.pages = [:] }
-                    }
+                self?.queue.async { self?.connections[line] = nil }
+                DispatchQueue.main.async {
+                    guard let self, self.lines.remove(line) != nil else { return }
+                    let had = self.pages.keys.filter { $0.line == line }
+                    for k in had { self.pages[k] = nil }
+                    self.showing = self.showing.filter { $0.key.line != line }
+                    self.windows[line] = nil
+                    self.keptOut[line] = nil
+                    self.onConnection?()
+                    self.onState?()
                 }
             default: break
             }
         }
         c.start(queue: queue)
-        receive(c)
+        receive(c, line)
     }
 
-    private func receive(_ c: NWConnection) {
+    private func receive(_ c: NWConnection, _ line: Int) {
         c.receiveMessage { [weak self] data, _, _, error in
             if let data, !data.isEmpty,
                let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-                DispatchQueue.main.async { self?.handle(m) }
+                // (Made sense of here, off the main thread: a scrolling
+                // page says where everything is sixty times a second.)
+                let parsed = PageBridge.parse(m, line: line)
+                DispatchQueue.main.async { self?.handle(parsed, line: line) }
             }
-            if error == nil { self?.receive(c) } else { c.cancel() }
+            if error == nil { self?.receive(c, line) } else { c.cancel() }
+        }
+    }
+
+    private func send(_ m: [String: Any], to line: Int) {
+        guard let data = try? JSONSerialization.data(withJSONObject: m) else { return }
+        queue.async { [weak self] in
+            guard let c = self?.connections[line] else { return }
+            let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+            let ctx = NWConnection.ContentContext(identifier: "text", metadata: [meta])
+            c.send(content: data, contentContext: ctx, isComplete: true, completion: .idempotent)
         }
     }
 
     private func broadcast(_ m: [String: Any]) {
-        guard let data = try? JSONSerialization.data(withJSONObject: m) else { return }
-        queue.async { [weak self] in
-            guard let self else { return }
-            for c in self.connections.values {
-                let meta = NWProtocolWebSocket.Metadata(opcode: .text)
-                let ctx = NWConnection.ContentContext(identifier: "text", metadata: [meta])
-                c.send(content: data, contentContext: ctx, isComplete: true, completion: .idempotent)
-            }
-        }
+        for line in lines { send(m, to: line) }
     }
 
     // MARK: What it says
 
-    private static func num(_ v: Any?) -> CGFloat? {
-        if let d = v as? Double { return CGFloat(d) }
-        if let i = v as? Int { return CGFloat(i) }
-        if let n = v as? NSNumber { return CGFloat(truncating: n) }
-        return nil
+    private enum Said {
+        case boxes(Page)
+        case state(windows: [Window], showing: [(tab: Int, window: Int)], keptOut: [Int])
+        case keepOut(String, Bool)
+        case hello(String)
+        case nothing
     }
 
-    private static func rect(_ a: [Any], from i: Int) -> CGRect? {
-        guard a.count >= i + 4, let x = num(a[i]), let y = num(a[i + 1]), let w = num(a[i + 2]), let h = num(a[i + 3]) else { return nil }
+    /// A number, if it is one that makes sense for anything here (not
+    /// infinite, not astronomically big): whatever is on the other end of
+    /// the line, nothing it says may be more than it seems.
+    private static func num(_ v: Any?) -> CGFloat? {
+        let d: Double
+        if let x = v as? Double { d = x } else if let i = v as? Int { d = Double(i) } else if let n = v as? NSNumber { d = n.doubleValue } else { return nil }
+        guard d.isFinite, abs(d) < 1e12 else { return nil }
+        return CGFloat(d)
+    }
+
+    private static func int(_ v: Any?) -> Int? { num(v).flatMap { Int(exactly: $0.rounded(.towardZero)) } }
+
+    /// A place and a size on a screen: within a hundred thousand points of
+    /// the main display, and no bigger than twenty thousand a side.
+    private static func place(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect? {
+        guard abs(x) < 100_000, abs(y) < 100_000, w >= 0, h >= 0, w <= 20_000, h <= 20_000 else { return nil }
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    private func handle(_ m: [String: Any]) {
-        guard let type = m["type"] as? String else { return }
-        let tab = (m["tab"] as? Int) ?? Int(PageBridge.num(m["tab"]) ?? -1)
-        switch type {
-        case "layout":
-            guard tab >= 0, let w = m["window"] as? [String: Any], let v = m["view"] as? [String: Any],
-                  let left = PageBridge.num(w["left"]), let top = PageBridge.num(w["top"]),
-                  let width = PageBridge.num(w["width"]), let height = PageBridge.num(w["height"]),
-                  let vw = PageBridge.num(v["w"]), let vh = PageBridge.num(v["h"]) else { return }
-            var p = Page(tab: tab, window: CGRect(x: left, y: top, width: width, height: height),
-                         viewport: CGSize(width: vw, height: vh), dpr: PageBridge.num(v["dpr"]) ?? 2)
-            for case let s as [Any] in (m["scrollers"] as? [Any]) ?? [] {
-                guard s.count >= 8, let id = PageBridge.num(s[0]), let carrier = PageBridge.num(s[1]),
-                      let r = PageBridge.rect(s, from: 2), let ox = PageBridge.num(s[6]), let oy = PageBridge.num(s[7]) else { continue }
-                let sc = Scroller(id: Int(id), carrier: Int(carrier), rect: r, offset: CGPoint(x: ox, y: oy))
-                p.scrollers[sc.id] = sc
-                p.offsets[sc.id] = sc.offset
+    private static func parse(_ m: [String: Any], line: Int) -> Said {
+        switch m["type"] as? String {
+        case "boxes":
+            guard let tab = int(m["tab"]), let win = int(m["win"]), let v = m["v"] as? [String: Any],
+                  let vw = num(v["w"]), let vh = num(v["h"]) else { return .nothing }
+            var p = Page(key: Key(line: line, tab: tab), window: win, host: (m["host"] as? String ?? "").lowercased())
+            guard vw >= 1, vh >= 1, vw <= 20_000, vh <= 20_000 else { return .nothing }
+            p.zoom = min(max(num(m["zoom"]) ?? 1, 0.2), 6)
+            p.view = CGSize(width: vw, height: vh)
+            p.outer = CGSize(width: min(max(num(v["ow"]) ?? 0, 0), 20_000), height: min(max(num(v["oh"]) ?? 0, 0), 20_000))
+            if let i = v["inset"] as? [Any], i.count == 2, let x = num(i[0]), let y = num(i[1]), abs(x) < 20_000, abs(y) < 20_000 {
+                p.inset = CGPoint(x: x, y: y)
             }
-            for case let f as [Any] in (m["fixed"] as? [Any]) ?? [] {
-                if let r = PageBridge.rect(f, from: 0) { p.fixed.append(r) }
+            p.why = m["why"] as? String
+            var ids = Set<Int>()
+            for case let b as [Any] in (m["b"] as? [Any]) ?? [] {
+                guard b.count >= 11, let id = int(b[0]), let x = num(b[1]), let y = num(b[2]), let w = num(b[3]), let h = num(b[4]),
+                      let flags = int(b[5]), let radius = num(b[6]),
+                      let cx = num(b[7]), let cy = num(b[8]), let cw = num(b[9]), let ch = num(b[10]),
+                      abs(x) < 1_000_000, abs(y) < 1_000_000, w >= 0, h >= 0, w <= 1_000_000, h <= 1_000_000,
+                      let clip = place(cx, cy, cw, ch), ids.insert(id).inserted else { continue }
+                // (A box may be far bigger than any screen — a column of a
+                // long page, most of it scrolled out of sight — where what
+                // it shows in may not.)
+                let rect = CGRect(x: x, y: y, width: w, height: h)
+                p.boxes.append(Box(id: id, rect: rect, clip: clip, flags: flags, radius: min(max(radius, 0), 1000)))
+                if p.boxes.count >= 160 { break }
             }
-            p.laidOutAt = CACurrentMediaTime()
-            pages[tab] = p
-            onChange?(tab)
-        case "scroll":
-            guard var p = pages[tab] else { return }
-            for case let s as [Any] in (m["s"] as? [Any]) ?? [] {
-                guard s.count >= 3, let id = PageBridge.num(s[0]), let x = PageBridge.num(s[1]), let y = PageBridge.num(s[2]) else { continue }
-                p.offsets[Int(id)] = CGPoint(x: x, y: y)
+            return .boxes(p)
+        case "state":
+            var ws: [Window] = []
+            for case let w as [String: Any] in (m["windows"] as? [Any]) ?? [] {
+                guard let id = int(w["id"]), let l = num(w["left"]), let t = num(w["top"]),
+                      let wd = num(w["width"]), let h = num(w["height"]), let frame = place(l, t, wd, h), ws.count < 64 else { continue }
+                ws.append(Window(id: id, frame: frame,
+                                 state: w["state"] as? String ?? "normal", focused: w["focused"] as? Bool ?? false))
             }
-            pages[tab] = p
-            onScroll?(tab)
-        case "changed":
-            onChange?(tab)
-        case "gone":
-            pages[tab] = nil
+            func pairs(_ v: Any?) -> [(Int, Int)] {
+                ((v as? [Any]) ?? []).compactMap { e in
+                    guard let a = e as? [Any], a.count == 2, let t = int(a[0]), let w = int(a[1]) else { return nil }
+                    return (t, w)
+                }
+            }
+            return .state(windows: ws, showing: pairs(m["showing"]).map { (tab: $0.0, window: $0.1) },
+                          keptOut: pairs(m["keptOut"]).map { $0.1 })
+        case "hello":
+            return .hello(m["version"] as? String ?? "")
+        case "keepOut":
+            guard let host = m["host"] as? String, !host.isEmpty else { return .nothing }
+            return .keepOut(host.lowercased(), m["on"] as? Bool ?? true)
         default:
+            return .nothing
+        }
+    }
+
+    private func handle(_ said: Said, line: Int) {
+        guard lines.contains(line) else { return }
+        switch said {
+        case .boxes(let p):
+            let was = pages[p.key]
+            // (No more pages kept for a browser than it could be showing.)
+            if was == nil, pages.keys.filter({ $0.line == line }).count >= PageBridge.mostPages { return }
+            pages[p.key] = p
+            showing[p.key] = p.window
+            if was?.boxes != p.boxes || was?.inset != p.inset || was?.view != p.view || was?.zoom != p.zoom || was?.why != p.why
+                || was?.window != p.window {
+                onBoxes?(p.key)
+            }
+            // A page there for the first time, in another window, or gone
+            // out of sight or come back into it: which window on the screen
+            // is showing which page may want working out afresh.
+            if was == nil || was?.window != p.window || was?.why != p.why { onState?() }
+        case .state(let ws, let tabs, let kept):
+            windows[line] = ws
+            keptOut[line] = Set(kept)
+            let live = Set(tabs.map { Key(line: line, tab: $0.tab) })
+            showing = showing.filter { $0.key.line != line }
+            for t in tabs { showing[Key(line: line, tab: t.tab)] = t.window }
+            for k in pages.keys where k.line == line && !live.contains(k) { pages[k] = nil }
+            for t in tabs { pages[Key(line: line, tab: t.tab)]?.window = t.window }
+            onState?()
+        case .keepOut(let host, let on):
+            onKeepOut?(host, on)
+        case .hello(let version):
+            onVersion?(line, version)
+        case .nothing:
             break
         }
     }

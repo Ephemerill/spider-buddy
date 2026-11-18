@@ -8844,9 +8844,22 @@ final class Spider {
     /// else because the whole page moved (`moved`, by name) carries it
     /// along. (A ledge carried along by a scroll, or a window moved, is
     /// not this: it rides those as it goes.)
-    func pageLedgesChanged(moved: [String: V2] = [:]) {
+    /// The point on its surface it is standing at, as the map has that
+    /// surface now (not rounded off at a corner, as its body's place is).
+    var pageFooting: V2? { mode == .attached ? map.worldPoint(anchor) : nil }
+
+    /// (`stood`: its footing as the map had it before the change.)
+    func pageLedgesChanged(moved: [String: V2] = [:], stood was: V2? = nil) {
         guard mode == .attached, !isHeld, let loop = map.loop(anchor.loopID), loop.kind == .webLedge else { return }
-        let stood = anchorPos + (moved[loop.id] ?? .zero)
+        // Its own ledge only carried, shape and all: its place on it still
+        // stands, and it rides along as on any scroll.
+        if moved[loop.id] != nil, map.worldPoint(anchor) != nil {
+            anchorGlide = 30
+            return
+        }
+        // (From where the ledge last had it — not from where its body has
+        // got to, which trails a ledge on the move.)
+        let stood = (was ?? surfacePrev ?? anchorPos) + (moved[loop.id] ?? .zero)
         if let p = map.worldPoint(anchor), p.distance(to: stood) < 1 { return }
         let near = 10 * config.scale + 4
         var best: (anchor: Anchor, d: CGFloat, seg: Seg)?

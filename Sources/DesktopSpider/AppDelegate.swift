@@ -96,19 +96,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var nextTankWildAt: CFTimeInterval = 0
     private var allSpiders: [Spider] { [spider] + visitors.map(\.spider) }
     private let tracker = WindowTracker()
-    /// Browsers filling their screens, and the ledges on their pages (see
-    /// WebPages.swift).
-    private let pageWatch = PageWatcher()
-    /// Climbs web pages that fill the screen (the setting).
+    /// The windows it climbs about inside, and the ledges in them (see
+    /// ContentSurfaces.swift).
+    private let pageWatch = ContentWatcher()
+    /// Climbs about inside apps' windows (the setting).
     private var climbsPages = false
-    /// Climbing web pages isn't finished: until it is, it stays off and out
-    /// of the menu (SPIDER_PAGE_TEST still turns it on, in memory).
-    static let pagesReady = false
-    /// Scrolls and clicks anywhere, heard while it climbs pages: a page
-    /// scrolling under it, or a click that may be off to another page.
+    /// The apps (bundle identifiers) and sites it keeps out of, and the
+    /// window that lists them (see KeepOut.swift).
+    private var keepOutApps: [String] = KeepOutController.appsAtFirst
+    private var keepOutSites: [String] = []
+    private var keepOut: KeepOutController?
+    /// Versions of the browser extension already told to start again (see
+    /// `onVersion`).
+    private var extensionsReloaded: [String: Int] = [:]
+    /// Asked to see the screen (for reading apps) since it started: macOS
+    /// shows its own question once a run at most.
+    private var askedToSee = false
+    /// Scrolls and clicks anywhere, heard while it climbs inside apps: a
+    /// list scrolling under it, or a click that may open something else.
     private var pageMonitors: [Any] = []
     /// Screens taken by a full-screen app showing something to watch — not
-    /// a browser page it can climb.
+    /// one it climbs about inside.
     private var filmScreens: [CGRect] {
         guard theaterMode else { return [] }
         let pages = pageWatch.pageScreens
@@ -239,11 +247,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tracker.measureCorner = { w, top in AppDelegate.measureCornerRadius(of: w, primaryTop: top) }
         pageWatch.scale = spider.config.scale
         pageWatch.standoff = map.standoff
-        pageWatch.spiderAt = { [weak self] in
-            guard let self, let on = self.spider.standingOn else { return (nil, self?.spider.worldPos ?? .zero) }
-            return (on.loopID, self.spider.worldPos - self.spider.standingNormal * self.map.standoff)
-        }
         pageWatch.onChange = { [weak self] settled in self?.pagesChanged(settled: settled) }
+        pageWatch.onStatus = { [weak self] in self?.refreshMenu() }
+        pageWatch.onKeepOut = { [weak self] host, on in self?.setKeepOut(site: host, on) }
+        // An extension older than the one this app comes with (the copy a
+        // browser loads was brought up to date as the app started): told
+        // to start again from it — twice at most for each version it
+        // says it is (two browsers may have it), in case it was loaded
+        // from somewhere else and stays as it was.
+        // (SPIDER_PAGE_RELOAD=1: whatever version it says it is.)
+        pageWatch.bridge.onVersion = { [weak self] line, version in
+            guard let self, let bundled = AppDelegate.bundledExtensionVersion else { return }
+            let forced = ProcessInfo.processInfo.environment["SPIDER_PAGE_RELOAD"] == "1" && self.extensionsReloaded.isEmpty
+            guard forced || version != bundled, self.extensionsReloaded[version, default: 0] < 2 else { return }
+            self.extensionsReloaded[version, default: 0] += 1
+            self.pageWatch.bridge.reload(line: line)
+        }
+        pageWatch.blockedApps = Set(keepOutApps)
+        pageWatch.blockedSites = keepOutSites
+        refreshInstalledExtension()
         setClimbsPages(climbsPages, save: false)
         tracker.onUpdate = { [weak self] windows, fullScreens, docks, taken in
             guard let self else { return }
@@ -266,9 +288,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.cinemaClearPolls += 1
                 if self.cinemaClearPolls >= 4 { self.cinemaScreens = []; self.zoomedScreens = [] }
             }
-            // Browsers filling their screens: pages to climb.
+            // The windows in front: what is inside them to climb.
             self.pageWatch.update(windows: windows, taken: taken,
-                                  screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }, bare: self.tracker.bareScreens)
+                                  screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
             self.map.rebuild(windows: windows, cinema: self.cinemaScreens, zoomed: self.zoomedScreens, docks: docks,
                              pages: self.pageWatch.loops(), pageScreens: self.pageWatch.pageScreens)
             // The rim of a taken screen is a different set of edges: the
@@ -607,12 +629,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if now - start > secs { timer.invalidate(); NSApp.terminate(nil) }
             }
         }
-        // SPIDER_PAGE_TEST=secs climbs pages whatever the setting (in memory
-        // only; memory off), says what it sees, puts the spider on a page's
-        // longest ledge as soon as there is one (SPIDER_PAGE_PUT=0 not to),
+        // SPIDER_PAGE_TEST=secs climbs inside apps whatever the setting (in
+        // memory only; memory off), says what it finds, puts the spider on
+        // the longest ledge in a window as soon as there is one
+        // (SPIDER_PAGE_PUT=0 not to; SPIDER_PAGE_REPUT=secs: again then),
         // reports where it is every half second, and quits — saying how
-        // much CPU time it took. SPIDER_PAGE_OFF=1 runs it with pages off,
-        // to compare.
+        // much CPU time it took. SPIDER_PAGE_OFF=1 runs it with the
+        // setting off, to compare. SPIDER_PAGE_DUMP=file: the boxes and
+        // ledges as they stand, written there (JSON) every half second.
         if let secs = ProcessInfo.processInfo.environment["SPIDER_PAGE_TEST"].flatMap(Double.init) {
             memory = nil
             spider.memory = nil
@@ -621,40 +645,90 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if climbsPages == off { setClimbsPages(!off, save: false) }
             let start = CACurrentMediaTime()
             var placed = ProcessInfo.processInfo.environment["SPIDER_PAGE_PUT"] == "0"
-            // SPIDER_PAGE_REPUT=secs: put it on a ledge again then (for a scroll test).
             var reput = ProcessInfo.processInfo.environment["SPIDER_PAGE_REPUT"].flatMap(Double.init)
+            let dump = ProcessInfo.processInfo.environment["SPIDER_PAGE_DUMP"]
+            print("page test: leave to read apps \(AppReader.trusted ? "given" : "not given"), to see the screen \(CGPreflightScreenCaptureAccess() ? "given" : "not given")")
+            // SPIDER_PAGE_SCROLL=t,x,y,dy,n: at t seconds, n scrolls of dy
+            // points each, a sixtieth of a second apart, with the pointer
+            // put at x,y — as if by you (it needs Accessibility to).
+            if let v = ProcessInfo.processInfo.environment["SPIDER_PAGE_SCROLL"]?.split(separator: ",").compactMap({ Double($0) }), v.count == 5 {
+                let top = NSScreen.screens.first?.frame.maxY ?? 0
+                let at = CGPoint(x: v[1], y: Double(top) - v[2])
+                DispatchQueue.main.asyncAfter(deadline: .now() + v[0]) {
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    for i in 0..<Int(v[4]) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 + Double(i) / 60) {
+                            let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(v[3]), wheel2: 0, wheel3: 0)
+                            e?.location = at
+                            e?.post(tap: .cghidEventTap)
+                        }
+                    }
+                }
+            }
             Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
                 guard let self else { return }
                 let now = CACurrentMediaTime()
                 if let r = reput, now - start >= r { placed = false; reput = nil }
                 let ledges = self.map.loops.filter { $0.kind == .webLedge }
-                if !placed {
-                    var best: (id: String, index: Int, len: CGFloat)?
+                // (SPIDER_PAGE_AT=x,y: on the ledge nearest there, instead.)
+                if !placed, let at = ProcessInfo.processInfo.environment["SPIDER_PAGE_AT"]?.split(separator: ",").compactMap({ Double($0) }), at.count == 2 {
+                    var near: (id: String, index: Int, t: CGFloat, d: CGFloat)?
                     for l in ledges {
-                        for (i, seg) in l.segs.enumerated() where seg.facing == .up && seg.isOpen(at: seg.len / 2) {
-                            if best == nil || seg.len > best!.len { best = (l.id, i, seg.len) }
+                        for (i, seg) in l.segs.enumerated() {
+                            let (t, d) = projectOnSegment(V2(CGFloat(at[0]), CGFloat(at[1])), seg.a, seg.b)
+                            if d < (near?.d ?? 200), self.map.canHold(l, seg, at: t) { near = (l.id, i, t, d) }
+                        }
+                    }
+                    if let near {
+                        placed = true
+                        self.spider.debugAttach(loopID: near.id, segIdx: near.index, t: near.t, dir: 1)
+                        print("page test: put on \(near.id) stretch \(near.index)")
+                    }
+                } else if !placed {
+                    var best: (id: String, index: Int, len: CGFloat, t: CGFloat)?
+                    for l in ledges {
+                        for (i, seg) in l.segs.enumerated() where seg.facing == .up {
+                            // (The longest open stretch of it.)
+                            var lo: CGFloat = 0
+                            for b in seg.blocked + [(lo: seg.len, hi: seg.len)] {
+                                if b.lo - lo > (best?.len ?? 0), self.map.canHold(l, seg, at: (lo + b.lo) / 2) { best = (l.id, i, b.lo - lo, (lo + b.lo) / 2) }
+                                lo = max(lo, b.hi)
+                            }
                         }
                     }
                     if let best {
                         placed = true
-                        self.spider.debugAttach(loopID: best.id, segIdx: best.index, t: best.len / 2, dir: 1)
+                        self.spider.debugAttach(loopID: best.id, segIdx: best.index, t: best.t, dir: 1)
                         print("page test: put on \(best.id) stretch \(best.index) (\(Int(best.len)) long)")
                     }
                 }
                 let on = self.spider.standingOn.map { "\($0.loopID)#\($0.segIdx)" } ?? "-"
-                print(String(format: "page test %4.1fs: %d page ledges | on %@ at %d,%d | %@ | film %@ | extension %@", now - start, ledges.count, on,
+                print(String(format: "page test %4.1fs: %d ledges | on %@ at %d,%d | %@ | film %@ | extension %@", now - start, ledges.count, on,
                              Int(self.spider.worldPos.x), Int(self.spider.worldPos.y), self.spider.debugState,
                              self.filmScreens.isEmpty ? "no" : "yes", self.pageWatch.extensionConnected ? "on" : "off"))
+                if let dump {
+                    func r(_ c: CGRect) -> [Double] { [c.minX, c.minY, c.width, c.height].map { (Double($0) * 10).rounded() / 10 } }
+                    let sites = self.pageWatch.debugSites.map { s -> [String: Any] in
+                        ["window": Int(s.id), "app": s.app, "source": s.source, "host": s.host ?? "", "frame": r(s.window),
+                         "boxes": s.boxes.map { ["key": $0.key, "rect": r($0.rect), "clip": r($0.clip), "line": $0.line, "floating": $0.floating] as [String: Any] }]
+                    }
+                    let loops = ledges.map { l -> [String: Any] in
+                        ["id": l.id, "closed": l.closed, "rect": r(l.rect),
+                         "segs": l.segs.map { ["a": [Double($0.a.x), Double($0.a.y)], "b": [Double($0.b.x), Double($0.b.y)], "facing": "\($0.facing)",
+                                               "blocked": $0.blocked.map { [Double($0.lo), Double($0.hi)] }] as [String: Any] }]
+                    }
+                    let all: [String: Any] = ["t": now - start, "sites": sites, "loops": loops,
+                                              "spider": [Double(self.spider.worldPos.x), Double(self.spider.worldPos.y)], "on": on,
+                                              "screenTop": Double(NSScreen.screens.first?.frame.maxY ?? 0)]
+                    if let d = try? JSONSerialization.data(withJSONObject: all) { try? d.write(to: URL(fileURLWithPath: dump)) }
+                }
                 fflush(stdout)
                 if now - start > secs {
                     var u = rusage()
                     getrusage(RUSAGE_SELF, &u)
                     let cpu = Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
                     print(String(format: "page test: %.2f s of CPU in %.0f s (%.1f%%)%@", cpu, now - start, cpu / (now - start) * 100,
-                                 off ? " — pages off" : ""))
-                    let w = self.pageWatch.spent
-                    print(String(format: "page test: pages took %.3f s looking (%d looks, %d read) and %.3f s laying out ledges — %.2f%% of a core",
-                                 w.looking, w.looks, w.readings, w.laying, (w.looking + w.laying) / (now - start) * 100))
+                                 off ? " — climbing inside apps off" : ""))
                     timer.invalidate()
                     NSApp.terminate(nil)
                 }
@@ -716,6 +790,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
             }
+        }
+        // SPIDER_KEEPOUT_TEST=1 opens the list of apps and sites to keep out of.
+        if ProcessInfo.processInfo.environment["SPIDER_KEEPOUT_TEST"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.showKeepOut() }
         }
         // SPIDER_PANEL_SHOT=dir opens the menu bar panel and writes one PNG per page there, then quits.
         if let dir = ProcessInfo.processInfo.environment["SPIDER_PANEL_SHOT"] {
@@ -832,6 +910,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pageWatch.shutDown()
         UserDefaults.standard.set(inHabitat, forKey: "inHabitat")
         rememberTankPlace()
         memory?.save()
@@ -1003,7 +1082,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if tickCount % 3600 == 0, let m = memory, m.dirty { Perf.measure("saved: memory") { m.save() } }
         if tickCount % 3600 == 1800, knowledge.dirty, !testingHabitat { Perf.measure("saved: habitat knowledge") { knowledge.save(keeping: habitat?.loadedHabitat) } }
         if tickCount % 30 == 0 {
-            askToSeePages()
+            askToReadApps()
             updateRain(now: CACurrentMediaTime())
             updateEars()
             // Never left asleep for good by an unlock that went unheard.
@@ -1816,19 +1895,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Web pages
 
-    /// Climbing pages on or off: the watcher, the browsers' titles (a new
-    /// page's sign), and an ear for scrolls and clicks — all only while on.
+    /// Climbing inside apps on or off: the watcher, and an ear for
+    /// scrolls and clicks — only while on.
     private func setClimbsPages(_ on: Bool, save: Bool = true) {
         climbsPages = on
         pageWatch.enabled = on
-        tracker.readsBrowserTitles = on
         for m in pageMonitors { NSEvent.removeMonitor(m) }
         pageMonitors = []
         if on {
-            // (Only the pointer's whereabouts and how far a scroll goes:
-            // what is clicked or scrolled is not ours to know.)
-            if let m = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] e in
-                self?.pageWatch.scrolled(at: V2(NSEvent.mouseLocation), by: e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas)
+            // (Only the pointer's whereabouts: what is clicked or scrolled
+            // is not ours to know.)
+            if let m = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] _ in
+                self?.pageWatch.scrolled(at: V2(NSEvent.mouseLocation))
             }) { pageMonitors.append(m) }
             if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] _ in
                 self?.pageWatch.clicked(at: V2(NSEvent.mouseLocation))
@@ -1838,11 +1916,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             saveSettings()
             tracker.pollNow()
             refreshMenu()
+            // Turned on by hand: what it needs to do it, asked for there
+            // and then (once: after that, the menu says how).
+            if on {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.askToReadApps(now: true) }
+            }
         }
     }
 
-    /// The first time a browser fills the screen with pages to climb and it
-    /// cannot see them, it asks (once: after that, the menu says how).
     /// Where the extension goes on disk for a browser to load it from: a
     /// place of its own, which moving or updating the app leaves alone.
     private static var extensionFolder: URL {
@@ -1850,11 +1931,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return base.appendingPathComponent(AppInfo.name).appendingPathComponent("Browser Extension")
     }
 
-    /// The browser a page is being climbed in that the extension could be
-    /// added to (while it is not on the line already).
+    private static var bundledExtension: URL? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("Extension"),
+              FileManager.default.fileExists(atPath: url.appendingPathComponent("manifest.json").path) else { return nil }
+        return url
+    }
+
+    /// Which version the extension in the app is.
+    private static var bundledExtensionVersion: String? {
+        guard let url = bundledExtension?.appendingPathComponent("manifest.json"), let data = try? Data(contentsOf: url),
+              let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return m["version"] as? String
+    }
+
+    /// Puts the extension where a browser loads it from. False if it could
+    /// not be.
+    @discardableResult
+    private static func installExtension() -> Bool {
+        guard let bundled = bundledExtension else { return false }
+        let dest = extensionFolder
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.removeItem(at: dest)
+        return (try? fm.copyItem(at: bundled, to: dest)) != nil
+    }
+
+    /// The extension as a browser has it loaded (if one has) is a copy of
+    /// the one in the app: when the app comes with a newer one, the copy
+    /// is brought up to date — the browser takes it up the next time it
+    /// starts.
+    private func refreshInstalledExtension() {
+        let fm = FileManager.default
+        guard let bundled = AppDelegate.bundledExtension, fm.fileExists(atPath: AppDelegate.extensionFolder.path) else { return }
+        let names = (try? fm.contentsOfDirectory(atPath: bundled.path)) ?? []
+        let same = names.allSatisfy { fm.contentsEqual(atPath: bundled.appendingPathComponent($0).path,
+                                                       andPath: AppDelegate.extensionFolder.appendingPathComponent($0).path) }
+        if !same { AppDelegate.installExtension() }
+    }
+
+    /// The browser the extension could be added to: one in sight without
+    /// it, else Brave or Chrome if they are on this Mac.
     private var extensionWanted: (name: String, address: String)? {
+        if let b = pageWatch.browserWantingExtension { return b }
         guard climbsPages, !pageWatch.extensionConnected else { return nil }
-        return pageWatch.browsers.lazy.compactMap(PageWatcher.extensionsPage(for:)).first
+        for id in ["com.brave.Browser", "com.google.Chrome", "company.thebrowser.Browser", "com.microsoft.edgemac"] {
+            if NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil { return ContentWatcher.extensionsPage(for: id) }
+        }
+        return nil
     }
 
     /// Adding the extension: out of the store if it is there (see
@@ -1864,27 +1987,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func addExtension() {
         panel?.close()
         if let store = AppDelegate.extensionStore { NSWorkspace.shared.open(store); return }
-        guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("Extension"),
-              FileManager.default.fileExists(atPath: bundled.path) else { return }
-        let dest = AppDelegate.extensionFolder
-        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.copyItem(at: bundled, to: dest)
+        guard AppDelegate.installExtension() else { return }
         let browser = extensionWanted ?? ("your browser", "chrome://extensions")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(browser.address, forType: .string)
-        NSWorkspace.shared.activateFileViewerSelecting([dest])
+        NSWorkspace.shared.activateFileViewerSelecting([AppDelegate.extensionFolder])
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Add the \(AppInfo.name) extension to \(browser.name)"
         alert.informativeText = """
-            With it, \(spider.name.isEmpty ? "your spider" : spider.name) rides the page exactly as you scroll, and notices at once when the page changes.
+            With it, \(spider.name.isEmpty ? "your spider" : spider.name) can climb about on the pages you look at — along the cards, bars, pictures and buttons on them — and rides along as you scroll.
 
             1. In \(browser.name), go to \(browser.address) — it's on your clipboard, so paste it into the address bar.
             2. Turn on Developer mode (top right).
             3. Click Load unpacked, and choose the "Browser Extension" folder just shown in the Finder.
 
-            It only ever tells the app where things are on the page you're looking at and how far you've scrolled — nothing on the page is read, and nothing goes anywhere but this Mac.
+            Pages already open need reloading once. The extension only ever tells this app where things are on the page you're looking at, how far you've scrolled, and which site it is (so the sites you say to keep out of are kept out of). Nothing on a page is read, and nothing goes anywhere but this Mac.
             """
         alert.addButton(withTitle: "OK")
         alert.runModal()
@@ -1894,18 +2012,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// there: then adding it is one click.
     static let extensionStore: URL? = nil
 
-    private func askToSeePages() {
-        guard climbsPages, pageWatch.wantsLeave, !UserDefaults.standard.bool(forKey: "askedToSeePages") else { return }
-        UserDefaults.standard.set(true, forKey: "askedToSeePages")
-        CGRequestScreenCaptureAccess()
+    /// Apps other than browsers are read through macOS's Accessibility,
+    /// which needs your leave: asked for the first time there is an app in
+    /// sight to climb inside (or, `now`, as the setting is turned on) —
+    /// once; after that, the menu says how.
+    private func askToReadApps(now: Bool = false) {
+        guard climbsPages else { return }
+        // Reading apps already, but with no picture of their windows to
+        // check what it finds by (so it cannot tell a box with an edge to
+        // it from one with nothing drawn round it at all): leave to see
+        // the screen is asked for too — once, likewise.
+        if AppReader.trusted {
+            guard pageWatch.wantsToSee, !askedToSee, !UserDefaults.standard.bool(forKey: "askedToSeeApps") else { return }
+            askedToSee = true
+            UserDefaults.standard.set(true, forKey: "askedToSeeApps")
+            CGRequestScreenCaptureAccess()
+            return
+        }
+        guard now || pageWatch.wantsLeave, !UserDefaults.standard.bool(forKey: "askedToReadApps") else { return }
+        UserDefaults.standard.set(true, forKey: "askedToReadApps")
+        AppReader.askForLeave()
+    }
+
+    // MARK: Keeping out
+
+    private func keepOutChanged() {
+        pageWatch.blockedApps = Set(keepOutApps)
+        pageWatch.blockedSites = keepOutSites
+        UserDefaults.standard.set(keepOutApps, forKey: "keepOutApps")
+        UserDefaults.standard.set(keepOutSites, forKey: "keepOutSites")
+        keepOut?.show(apps: keepOutApps, sites: keepOutSites)
+        tracker.pollNow()
+        refreshMenu()
+    }
+
+    private func setKeepOut(app bundleID: String, _ on: Bool) {
+        keepOutApps.removeAll { $0 == bundleID }
+        if on { keepOutApps.append(bundleID) }
+        keepOutChanged()
+    }
+
+    private func setKeepOut(site: String, _ on: Bool) {
+        guard let host = KeepOutController.site(from: site) else { return }
+        // (No longer kept out of: neither by its own name nor by one that
+        // covers it — "example.com", for "mail.example.com".)
+        keepOutSites.removeAll { $0 == host || (!on && host.hasSuffix("." + $0)) }
+        if on { keepOutSites.append(host) }
+        keepOutChanged()
+    }
+
+    /// The list of apps and sites to keep out of, in a window of its own.
+    private func showKeepOut() {
+        panel?.close()
+        if keepOut == nil {
+            let k = KeepOutController()
+            k.onChange = { [weak self] apps, sites in
+                guard let self else { return }
+                self.keepOutApps = apps
+                self.keepOutSites = sites
+                self.keepOutChanged()
+            }
+            keepOut = k
+        }
+        keepOut?.show(apps: keepOutApps, sites: keepOutSites)
+        keepOut?.present()
     }
 
     /// The ledges on the pages have changed: into the map with them. Found
     /// afresh (`settled`), anything standing on one re-reads its footing.
     private func pagesChanged(settled: Bool) {
+        // (Where each stood on the ledges as they were, before they change.)
+        let stood = settled ? allSpiders.map(\.pageFooting) : []
         map.setPages(pageWatch.loops(), screens: pageWatch.pageScreens)
         for s in allSpiders { s.fullScreenApp = !filmScreens.isEmpty }
-        if settled { for s in allSpiders where !s.inHabitat { s.pageLedgesChanged(moved: pageWatch.moved) } }
+        if settled {
+            for (i, s) in allSpiders.enumerated() where !s.inHabitat { s.pageLedgesChanged(moved: pageWatch.moved, stood: stood[i]) }
+        }
     }
 
     // MARK: Wildlife
@@ -2380,39 +2562,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return said.isEmpty ? "Nothing to report." : said
                 },
             ]),
-        ] + (!AppDelegate.pagesReady ? [] : [
-            PanelSection(title: "Web Pages", rows: [
-                .toggle("Climb Web Pages",
-                        help: "When your browser fills the screen — zoomed to fill it, or full screen — it climbs about on the page itself: along the tops of cards, bars and boxes, under them and up their sides, wherever there's room for it. It rides along when you scroll, and finds its feet again when you click through to another page. It goes by how the page looks; nothing on it is read, kept or sent.",
+            PanelSection(title: "Inside Apps", rows: [
+                .toggle("Climb Inside Apps",
+                        help: "It climbs about inside your windows too: along the cards, bars, pictures and buttons on a web page, the panes and rows of an app — riding along when you scroll. Browsers need the \(AppInfo.name) extension; other apps are read through Accessibility. Where things are is all it learns: nothing in a window is read, kept or sent anywhere.",
                         get: { [unowned self] in climbsPages }, set: { [unowned self] on in if on != climbsPages { setClimbsPages(on) } }),
                 .status { [unowned self] in
-                    guard climbsPages else { return "With a browser filling the screen, \(name) keeps to the edges of the screen." }
-                    guard CGPreflightScreenCaptureAccess() else {
-                        return "To see the page, \(AppInfo.name) needs to be allowed under System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording — then quit and reopen it."
+                    guard climbsPages else { return "\(name) keeps to the edges of your windows." }
+                    var said = [pageWatch.summary ?? "Nothing in front to climb inside just now."]
+                    if pageWatch.extensionConnected {
+                        if let b = pageWatch.browserWantingExtension { said.append("\(b.name) doesn't have the extension yet.") }
+                    } else if let b = extensionWanted {
+                        said.append("To climb web pages, add the extension to \(b.name).")
                     }
-                    return pageWatch.summary ?? "Fill the screen with a browser window and \(name) will climb about the page."
-                },
-                .status { [unowned self] in
-                    guard climbsPages, CGPreflightScreenCaptureAccess() else { return "" }
-                    if pageWatch.extensionConnected { return "The \(AppInfo.name) extension is helping: it follows your scrolling exactly." }
-                    guard let b = extensionWanted else { return "" }
-                    return "Add the \(AppInfo.name) extension to \(b.name) and it rides along exactly as you scroll."
+                    if !pageWatch.hasLeave {
+                        said.append("To climb inside other apps, allow \(AppInfo.name) under System Settings ▸ Privacy & Security ▸ Accessibility.")
+                    } else if pageWatch.wantsToSee {
+                        said.append("Allowed Screen Recording too, it keeps to edges you can actually see in other apps (it only looks for edges; no picture is kept).")
+                    }
+                    return said.joined(separator: " ")
                 },
                 .buttons([
-                    PanelButton(title: { [unowned self] in "Add to \(extensionWanted?.name ?? "the Browser")…" }, symbol: { "puzzlepiece.extension" },
-                                shown: { [unowned self] in CGPreflightScreenCaptureAccess() && extensionWanted != nil }) { [unowned self] in
+                    PanelButton(title: { [unowned self] in "Add to \(extensionWanted?.name ?? "Browser")…" }, symbol: { "puzzlepiece.extension" },
+                                shown: { [unowned self] in climbsPages && extensionWanted != nil }) { [unowned self] in
                         addExtension()
+                    },
+                    PanelButton("Allow Apps…", symbol: "accessibility",
+                                shown: { [unowned self] in climbsPages && !pageWatch.hasLeave }) { [unowned self] in
+                        panel?.close()
+                        AppReader.askForLeave()
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                    },
+                    PanelButton("Allow Seeing…", symbol: "eye",
+                                shown: { [unowned self] in climbsPages && pageWatch.wantsToSee }) { [unowned self] in
+                        panel?.close()
+                        CGRequestScreenCaptureAccess()
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                     },
                 ]),
                 .buttons([
-                    PanelButton("Let It See the Screen…", symbol: "eye",
-                                shown: { [unowned self] in climbsPages && !CGPreflightScreenCaptureAccess() }) { [unowned self] in
-                        CGRequestScreenCaptureAccess()
-                        refreshMenu()
+                    PanelButton(title: { [unowned self] in "Keep Out of \(pageWatch.front?.name ?? "App")" }, symbol: { "nosign" },
+                                shown: { [unowned self] in climbsPages && pageWatch.front != nil }) { [unowned self] in
+                        if let f = pageWatch.front { setKeepOut(app: f.bundleID, true) }
+                    },
+                    PanelButton(title: { [unowned self] in "Keep Out of \(pageWatch.front?.host ?? "Site")" }, symbol: { "globe" },
+                                shown: { [unowned self] in climbsPages && pageWatch.front?.host != nil }) { [unowned self] in
+                        if let h = pageWatch.front?.host { setKeepOut(site: h, true) }
+                    },
+                ]),
+                .buttons([
+                    PanelButton("Keep Out List…", symbol: "hand.raised", shown: { [unowned self] in climbsPages }) { [unowned self] in
+                        showKeepOut()
                     },
                 ]),
             ]),
-        ]))
+        ])
         let app = PanelPage(title: "App", symbol: "gearshape", sections: [
             PanelSection(title: nil, rows: [
                 .toggle("Launch at Login", help: "Opens by itself when you log in.",
@@ -5912,7 +6115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         d.set(leavesTraces, forKey: "traces")
         d.set(standsOnWidgets, forKey: "widgets")
         d.set(theaterMode, forKey: "theaterMode")
-        if AppDelegate.pagesReady { d.set(climbsPages, forKey: "climbPages") }
+        d.set(climbsPages, forKey: "climbInside")
     }
 
     private func loadSettings() {
@@ -5923,11 +6126,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "visitors": false, "visitFrequency": 0.5, "visitStay": 0.5,
             "feelPower": true, "feelWeather": true, "showRain": true, "feelCommotion": true, "danceToMusic": true,
             "learns": true, "wildlife": false, "wildFrequency": 0.35, "toySounds": true, "traces": false, "traceLimit": 0.45,
-            "tankWildlife": true, "climbPages": false, "widgets": true, "theaterMode": true,
+            "tankWildlife": true, "climbInside": false, "widgets": true, "theaterMode": true,
         ])
-        // (Not ready yet: off, and forget any old "on" so it starts off.)
-        if !AppDelegate.pagesReady { d.removeObject(forKey: "climbPages") }
-        climbsPages = AppDelegate.pagesReady && d.bool(forKey: "climbPages")
+        climbsPages = d.bool(forKey: "climbInside")
+        if let apps = d.stringArray(forKey: "keepOutApps") { keepOutApps = apps }
+        keepOutSites = d.stringArray(forKey: "keepOutSites") ?? []
         tankWildOn = d.bool(forKey: "tankWildlife")
         toySounds = d.bool(forKey: "toySounds")
         leavesTraces = d.bool(forKey: "traces")

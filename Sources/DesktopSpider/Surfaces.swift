@@ -16,8 +16,8 @@ enum SurfaceKind {
     case windowEdge
     case dock
     case menuBar
-    /// The edge of something drawn on a web page that fills its screen (a
-    /// card, a bar, a divider): see PageLedges.swift and WebPages.swift.
+    /// The edge of something inside a window — a card or a picture on a
+    /// web page, a pane or a row of an app: see ContentSurfaces.swift.
     case webLedge
 
     /// How much the spider likes to hang out here when picking a jump target.
@@ -355,8 +355,8 @@ final class SurfaceMap {
     /// which are visible under a full-screen video. (A maximized window
     /// takes its screen too, but leaves the menu bar showing: see `stage`.)
     private(set) var cinemaScreens: [CGRect] = []
-    /// Of those, the ones a browser has taken to show a page (not a film):
-    /// the page is climbed, so it is no cinema to sit and watch.
+    /// Of those, the ones taken by a window it is climbing about inside
+    /// (not a film): no cinema to sit and watch.
     private(set) var pageScreens: [CGRect] = []
 
     /// Theater mode: whether a taken screen is a show to sit and watch
@@ -367,13 +367,13 @@ final class SurfaceMap {
         cinemaManners && cinemaScreens.contains { $0.contains(p.point) } && !pageScreens.contains { $0.contains(p.point) }
     }
 
-    /// The ledges on the pages of browsers that fill their screens (see
-    /// WebPages.swift), laid out already: they are put in with the rest
-    /// whenever the map is rebuilt, and can be changed on their own.
+    /// The ledges inside windows (see ContentSurfaces.swift), laid out
+    /// already: they are put in with the rest whenever the map is rebuilt,
+    /// and can be changed on their own.
     private(set) var pageLoops: [SurfaceLoop] = []
 
-    /// New ledges for the pages — found afresh, or carried along as a page
-    /// scrolls — without a fresh look at the desktop.
+    /// New ledges inside the windows — found afresh, or carried along as
+    /// a page scrolls — without a fresh look at the desktop.
     func setPages(_ loops: [SurfaceLoop], screens: [CGRect]? = nil) {
         if let screens { pageScreens = screens }
         pageLoops = loops

@@ -1,12 +1,41 @@
 {
   "manifest_version": 3,
   "name": "Spider Buddy",
-  "version": "1.0.0",
-  "description": "Lets your Spider Buddy climb the page you are on: tells the app on your Mac where things are and how far you have scrolled. Nothing else is read, and nothing is sent anywhere else.",
+  "version": "2.0.3",
+  "description": "Lets your Spider Buddy climb about on the page you are looking at: tells the app on your Mac where the boxes on the page are and how far you have scrolled. Nothing on the page is read, and nothing is sent anywhere else.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0jQCcKqb4z4JfcWKP/7fZSONNnXhzIml75UoXVayn8eLom1TBOXmqLxVIeHoma8d9sCfSOrx/0m6FdL7zTxNqL5Z6IBr1DjCVlTlAl8/Bbk9PKFWewv5L/gOfhcoIX3vcQJADxX8NEpLV8gAfAbQc0OSdSGYYkCwd4QVNL2TP9Buhuj7x8+k6KCs8odzNmFMm5ehsM/aRYtRKvQIJGV1jyunkp9wPkMJ7X9thkW+iVMNWMaRNlfrpQj55TGe2S/0EiKrzEb3Ji4Cdo0k1UtIglEEPrArR5R+4lEMNTuwhOV+wmNTTcT/G9NnCDAjBfvjcZGKK4OIPm5k6cpZNPXG2QIDAQAB",
   "minimum_chrome_version": "116",
-  "background": { "service_worker": "worker.js" },
-  "content_scripts": [
-    { "matches": ["http://*/*", "https://*/*", "file:///*"], "js": ["page.js"], "run_at": "document_idle", "all_frames": false }
+  "permissions": [
+    "activeTab",
+    "scripting"
   ],
-  "icons": { "48": "icon48.png", "128": "icon128.png" }
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "Spider Buddy",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
 }

@@ -44,8 +44,13 @@ be kept in a box you draw on the desktop, and gets sleepy in Low Power Mode.
 **Reacts to your Mac.** Jumps at notifications, perks up when you plug in the
 charger, and notices rain where you are.
 
-**Climbs web pages.** With a browser filling the screen, it climbs along the
-tops of cards, bars and boxes on the page. This is off by default for now.
+**Climbs inside apps.** Turn on **Climb Inside Apps** (Your Mac in the menu)
+and it climbs about inside your windows too: along the cards, bars, pictures
+and buttons of a web page, the panes and rows of an app like Spotify — and
+rides along when you scroll. Web pages need the Spider Buddy browser extension
+(Brave, Chrome and their kin: the menu walks you through adding it); other
+apps are read through Accessibility. Apps and web sites you'd rather it kept
+out of go on the Keep Out list. It's off until you turn it on.
 
 ## Make it yours: Spider Studio
 
@@ -94,9 +99,14 @@ actually on the spider.
 ## Permissions
 
 Nothing is required. If you allow **Screen Recording**, it can match its
-camouflage to what is behind it, measure window corners more accurately, and
-climb web pages. Pictures are looked at and never kept, and nothing is ever
-sent anywhere.
+camouflage to what is behind it and measure window corners more accurately.
+Pictures are looked at and never kept, and nothing is ever sent anywhere.
+
+Climbing inside apps (off unless you turn it on) asks for **Accessibility**,
+to learn where the buttons, panes and rows in a window are, and for web pages
+uses a browser extension that tells the app where the boxes on the page are.
+Either way only positions and sizes are learnt — nothing in a window or on a
+page is read — and nothing leaves your Mac.
 
 ## More
 

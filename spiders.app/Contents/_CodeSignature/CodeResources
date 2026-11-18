@@ -18,15 +18,23 @@
 		</data>
 		<key>Resources/Extension/manifest.json</key>
 		<data>
-		G02rJUFArCEJYtPm4X0lUAmDsGI=
+		giclPglRTWDUoO2qdKNihbMFF7Y=
 		</data>
 		<key>Resources/Extension/page.js</key>
 		<data>
-		XKbCg93RTYFQp/Ct0wEFfu2xVa4=
+		OfTF0JSw6YtDnFfGWeQVwrH6ZnY=
+		</data>
+		<key>Resources/Extension/popup.html</key>
+		<data>
+		06CiDIxNqvQdGz9a2/hzCBk6mRg=
+		</data>
+		<key>Resources/Extension/popup.js</key>
+		<data>
+		ELuJ7P5mpzJ04XV7WLcvJo5MCAc=
 		</data>
 		<key>Resources/Extension/worker.js</key>
 		<data>
-		wIrIGBNYHC3/G+ib2xMOpZdLcSc=
+		tbOYug0RnFLAk4W9kwTi4vorZ8U=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -65,21 +73,35 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			XIGgArKUTiMZhwFEt6oWSm2guf8lhsCDITtk5xI4/q0=
+			07GkxENZwun4JQoQvh0ClE5Ai4u9l3biOCFaPNbgjw0=
 			</data>
 		</dict>
 		<key>Resources/Extension/page.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			cLoPuoPrRzm2+vta0A9nRLQgMRAi0srJEe5kNQyGjIY=
+			D6IpTvs1CExut4WgDsapgYm7pTuFb4tIr4MaNnSumX4=
+			</data>
+		</dict>
+		<key>Resources/Extension/popup.html</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			vBKX7w+5eJR3iQqH9Q/s5XXo+zouVYgNFx4MOdyWP6g=
+			</data>
+		</dict>
+		<key>Resources/Extension/popup.js</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			i+uszAvyn0qrMQAW4bsDLTmbxsiPTobPKMIOPilIUHE=
 			</data>
 		</dict>
 		<key>Resources/Extension/worker.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			au+tFZm36daO4E2iwZ22h7n635rm/g2vbNzuFIGvCJ0=
+			l5oMwKSJMSPWdwrGB4U77s6yauNiNJvFYevorwe2lwE=
 			</data>
 		</dict>
 	</dict>
