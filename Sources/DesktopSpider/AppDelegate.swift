@@ -52,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var leavesTraces = false
     /// Whether the widgets on the desktop are furniture to it (the setting).
     private var standsOnWidgets = true
+    /// Theater mode (the setting): a full-screen app is a show it sits and
+    /// watches. Off, it goes on about its life on the screen's rim as usual.
+    private var theaterMode = true
     /// The widgets at the last look (for SPIDER_WIDGET_TEST).
     private var lastWidgets: [TrackedWindow] = []
     /// The slider, 0...1: how many traces may be out at once, from a few
@@ -107,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Screens taken by a full-screen app showing something to watch — not
     /// a browser page it can climb.
     private var filmScreens: [CGRect] {
+        guard theaterMode else { return [] }
         let pages = pageWatch.pageScreens
         return cinemaScreens.filter { !pages.contains($0) }
     }
@@ -213,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         traces.limit = AppDelegate.traceLimit(for: traceLimitSetting)
         spider.traces = traces
         tracker.standsOnWidgets = standsOnWidgets
+        map.cinemaManners = theaterMode
 
         buildWindow()
         buildStatusItem()
@@ -1799,6 +1804,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshMenu()
     }
 
+    /// Theater mode on or off: cinema manners start or stop at once if a
+    /// full-screen app is up.
+    private func setTheaterMode(_ on: Bool) {
+        theaterMode = on
+        map.cinemaManners = on
+        for s in allSpiders { s.fullScreenApp = !filmScreens.isEmpty }
+        saveSettings()
+        refreshMenu()
+    }
+
     // MARK: Web pages
 
     /// Climbing pages on or off: the watcher, the browsers' titles (a new
@@ -2239,6 +2254,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PanelSection(title: "The Desktop", rows: [
                 .toggle("Stand on Widgets", help: "It climbs onto the widgets on your desktop and gets about on them as it does on windows: along the top, round the corners, down the sides and underneath. A window in front of a widget hides it from the spider too.",
                         get: { [unowned self] in standsOnWidgets }, set: { [unowned self] on in if on != standsOnWidgets { setStandsOnWidgets(on) } }),
+                .toggle("Theater Mode", help: "When an app fills the screen — a video, most likely — it settles at the edge of the screen and watches with you: no leaping, silk, hunting or games until the show is over. Off, it carries on as usual around the edges of a full-screen app.",
+                        get: { [unowned self] in theaterMode }, set: { [unowned self] on in if on != theaterMode { setTheaterMode(on) } }),
             ]),
             PanelSection(title: "Silk", rows: [
                 .toggle("Shoot Webs", help: "Lines to swing on, drop down and climb up.",
@@ -5894,6 +5911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         d.set(toySounds, forKey: "toySounds")
         d.set(leavesTraces, forKey: "traces")
         d.set(standsOnWidgets, forKey: "widgets")
+        d.set(theaterMode, forKey: "theaterMode")
         if AppDelegate.pagesReady { d.set(climbsPages, forKey: "climbPages") }
     }
 
@@ -5905,7 +5923,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "visitors": false, "visitFrequency": 0.5, "visitStay": 0.5,
             "feelPower": true, "feelWeather": true, "showRain": true, "feelCommotion": true, "danceToMusic": true,
             "learns": true, "wildlife": false, "wildFrequency": 0.35, "toySounds": true, "traces": false, "traceLimit": 0.45,
-            "tankWildlife": true, "climbPages": false, "widgets": true,
+            "tankWildlife": true, "climbPages": false, "widgets": true, "theaterMode": true,
         ])
         // (Not ready yet: off, and forget any old "on" so it starts off.)
         if !AppDelegate.pagesReady { d.removeObject(forKey: "climbPages") }
@@ -5914,6 +5932,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toySounds = d.bool(forKey: "toySounds")
         leavesTraces = d.bool(forKey: "traces")
         standsOnWidgets = d.bool(forKey: "widgets")
+        theaterMode = d.bool(forKey: "theaterMode")
         traceLimitSetting = CGFloat(d.double(forKey: "traceLimit"))
         feelsPower = d.bool(forKey: "feelPower")
         powerOverride = d.object(forKey: "lowPowerOverride") as? Bool

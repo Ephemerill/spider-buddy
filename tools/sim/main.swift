@@ -1712,6 +1712,30 @@ do {
            "moved \(Int(s9.worldPos.distance(to: seat))) px, \(s9.debugState)")
 }
 
+// Theater mode off (the setting): a full-screen app is just a screen with
+// only its rim to walk on. No cinema manners — it gets about as usual,
+// leaps and silk included, and does not sit and watch.
+do {
+    let m = SurfaceMap()
+    m.standoff = map.standoff
+    m.cinemaManners = false
+    m.debugRebuild(screen: screen, menuBarHeight: 25, windows: [], cinema: true)
+    let s = Spider(map: m)
+    _ = settleUntilAttached(s)
+    s.fullScreenApp = false
+    var n = 0, watching = 0, moving = 0, wild = 0
+    while CGFloat(n) * dt < 180 {
+        s.setCursor(V2(-4000, -4000)); s.update(dt: dt); n += 1
+        let st = s.debugState
+        if st.contains(":watch") { watching += 1 }
+        if st.contains(":walk") || st.contains(":sneak") || st.contains(":scurry") || st == "jump" { moving += 1 }
+        if st == "jump" || st == "swinging" || st == "dangling" || st.contains(":crouch") || st.contains(":shoot") { wild += 1 }
+    }
+    expect("theater off: does not sit and watch", watching < n * 5 / 100, "watching \(watching * 100 / n)%")
+    expect("theater off: gets about as usual", moving > n * 10 / 100, "moving \(moving * 100 / n)%")
+    expect("theater off: leaps or silk now and then", wild > 0, "wild frames \(wild), \(s.debugState)")
+}
+
 // Full screen on a notched display: the picture stops short of the camera
 // housing, leaving a black strip too shallow for the spider. Its ceiling is
 // the top of the picture, never up in the strip, where it would be cut off

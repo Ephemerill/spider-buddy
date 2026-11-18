@@ -359,8 +359,12 @@ final class SurfaceMap {
     /// the page is climbed, so it is no cinema to sit and watch.
     private(set) var pageScreens: [CGRect] = []
 
+    /// Theater mode: whether a taken screen is a show to sit and watch
+    /// (off, it is just a screen with nothing else on it).
+    var cinemaManners = true
+
     func isCinema(_ p: V2) -> Bool {
-        cinemaScreens.contains { $0.contains(p.point) } && !pageScreens.contains { $0.contains(p.point) }
+        cinemaManners && cinemaScreens.contains { $0.contains(p.point) } && !pageScreens.contains { $0.contains(p.point) }
     }
 
     /// The ledges on the pages of browsers that fill their screens (see
