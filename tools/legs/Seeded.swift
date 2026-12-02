@@ -29,6 +29,9 @@ extension Int {
     static func random(in r: ClosedRange<Int>) -> Int { Int.random(in: r, using: &seededRNG) }
     static func random(in r: Range<Int>) -> Int { Int.random(in: r, using: &seededRNG) }
 }
+extension UInt64 {
+    static func random(in r: ClosedRange<UInt64>) -> UInt64 { UInt64.random(in: r, using: &seededRNG) }
+}
 func seededBool() -> Bool { Bool.random(using: &seededRNG) }
 extension Array {
     func randomElement() -> Element? { randomElement(using: &seededRNG) }

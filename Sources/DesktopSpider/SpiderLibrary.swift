@@ -62,9 +62,12 @@ enum SpiderLibrary {
     static func all() -> [SavedSpider] {
         if let c = cache { return c }
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let list = files.filter { $0.pathExtension == "json" }
+        let found: [SavedSpider] = files.filter { $0.pathExtension == "json" }
             .compactMap { try? decode(Data(contentsOf: $0)) }
-            .sorted { $0.made < $1.made }
+        // (Same-second saves keep a steady order.)
+        let list = found.sorted { (a: SavedSpider, b: SavedSpider) -> Bool in
+            a.made != b.made ? a.made < b.made : a.id < b.id
+        }
         cache = list
         return list
     }

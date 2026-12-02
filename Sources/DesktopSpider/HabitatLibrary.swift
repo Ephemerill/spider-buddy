@@ -184,7 +184,7 @@ extension HabitatController {
     /// or — if it came from none — kept as a new one.
     @objc func saveHabitatAction() {
         if let cur = currentSaved {
-            guard cur.changed else { flash("“\(cur.saved.name)” is saved"); return }
+            guard cur.changed else { flash("“\(cur.saved.name)” is already saved"); return }
             var s = cur.saved
             s.habitat = scene.habitat
             s.saved = Date()
@@ -198,11 +198,11 @@ extension HabitatController {
     /// Kept as another of My Habitats, under a name asked for.
     @objc func saveHabitatAsNewAction() {
         let suggested = HabitatLibrary.freshName("My \(scene.habitat.biome.label)")
-        askName(title: "Save This Habitat", message: "It goes in My Habitats, to come back to whenever you like.",
+        askName(title: "Save This Habitat", message: nil,
                 button: "Save", name: suggested) { [weak self] name in
             guard let self else { return }
             let s = SavedHabitat(name: name, habitat: self.scene.habitat)
-            guard HabitatLibrary.store(s) else { self.failed("It couldn’t be saved."); return }
+            guard HabitatLibrary.store(s) else { self.failed("The habitat couldn’t be saved."); return }
             self.currentSaveID = s.id
             self.flash("Saved “\(name)”")
             self.decorPanelRefresh()
@@ -213,8 +213,7 @@ extension HabitatController {
     func loadSaved(id: String) {
         guard let s = HabitatLibrary.saved(id: id) else { return }
         let h = s.habitat(for: scene.habitat.size)
-        currentSaveID = s.id
-        if h != scene.habitat { scene.replace(with: h, fade: true) }
+        if h != scene.habitat { replaceTank(with: h, saveID: s.id) } else { currentSaveID = s.id }
         flash("“\(s.name)” is in the tank")
         decorPanelRefresh()
     }
@@ -233,7 +232,7 @@ extension HabitatController {
         add("Put in the Tank", "arrow.down.to.line") { [weak self] in self?.loadSaved(id: id) }
         let cur = currentSaved
         let same = cur?.saved.id == id && cur?.changed == false
-        add("Update to the Tank as It Is Now", "arrow.triangle.2.circlepath", enabled: !same) { [weak self] in
+        add("Update to Match the Tank","arrow.triangle.2.circlepath", enabled: !same) { [weak self] in
             guard let self, var s = HabitatLibrary.saved(id: id) else { return }
             s.habitat = self.scene.habitat
             s.saved = Date()
@@ -262,8 +261,8 @@ extension HabitatController {
         let open = NSOpenPanel()
         open.allowedContentTypes = [HabitatLibrary.fileType, .json]
         open.allowsMultipleSelection = false
-        open.message = "Choose a habitat to bring in"
-        open.prompt = "Bring In"
+        open.message = "Choose a habitat file to import"
+        open.prompt = "Import"
         open.beginSheetModal(for: window) { [weak self] r in
             guard let self, r == .OK, let u = open.url else { return }
             do {
@@ -280,17 +279,17 @@ extension HabitatController {
         let save = NSSavePanel()
         save.allowedContentTypes = [HabitatLibrary.fileType]
         save.nameFieldStringValue = s.name
-        save.message = "Anyone with the app can bring this habitat into their own tank."
+        save.message = "Anyone with the app can import this habitat."
         save.beginSheetModal(for: window) { [weak self] r in
             guard r == .OK, let u = save.url else { return }
-            do { try HabitatLibrary.export(s, to: u) } catch { self?.failed("It couldn’t be written there.") }
+            do { try HabitatLibrary.export(s, to: u) } catch { self?.failed("The file couldn’t be saved there.") }
         }
     }
 
     private func confirmDelete(_ s: SavedHabitat) {
         let a = NSAlert()
         a.messageText = "Delete “\(s.name)”?"
-        a.informativeText = "It’s gone for good — the tank stays as it is."
+        a.informativeText = "You can’t undo this. The tank itself won’t change."
         a.addButton(withTitle: "Delete")
         a.addButton(withTitle: "Cancel")
         a.buttons.first?.hasDestructiveAction = true
@@ -347,7 +346,7 @@ extension HabitatController {
         let saveNew = NSMenuItem(title: "Save as New…", action: #selector(saveHabitatAsNewAction), keyEquivalent: "S")
         saveNew.target = self
         menu.addItem(saveNew)
-        let imp = NSMenuItem(title: "Bring In a Habitat…", action: #selector(importHabitatAction), keyEquivalent: "o")
+        let imp = NSMenuItem(title: "Import a Habitat…",action: #selector(importHabitatAction), keyEquivalent: "o")
         imp.target = self
         menu.addItem(imp)
         menu.addItem(.separator())

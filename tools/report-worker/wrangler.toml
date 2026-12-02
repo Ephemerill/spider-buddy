@@ -12,14 +12,16 @@ compatibility_date = "2025-09-01"
 workers_dev = true
 preview_urls = false
 
-# Three reports a minute from any one address (a report with a lot of video
-# may take two or three messages)…
+# Ten messages a minute from any one address: one report with all its
+# attachments (the app sends up to 10 files, at most 10 MB a message, so a
+# report with a lot of video takes up to ten messages; past this the app
+# waits and sends the rest)…
 [[ratelimits]]
 name = "PER_SENDER"
 namespace_id = "1001"
 
   [ratelimits.simple]
-  limit = 3
+  limit = 10
   period = 60
 
 # …and twenty a minute from everyone together, well inside Discord's limit.

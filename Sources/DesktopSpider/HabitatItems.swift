@@ -69,6 +69,26 @@ extension HabitatArt {
         }
     }
 
+    /// The same, for the size it is actually drawn at. A lantern or chandelier
+    /// stretches by its cord while its body stays one size, so its light
+    /// stays at the body and its glow does not grow with the cord. (At the
+    /// default size this is the same as `glowSpot(kind)`.)
+    static func glowSpot(_ kind: HabitatItemKind, size: CGSize) -> (at: CGPoint, spread: CGFloat, radiusBase: CGFloat) {
+        let base = glowSpot(kind)
+        let d = kind.defaultSize
+        let u = max(0.5, min(size.width / d.width, size.height / d.height))
+        switch kind {
+        case .lantern:
+            let bodyH = min(0.45, 44 * u / size.height)
+            return (CGPoint(x: base.at.x, y: bodyH * 0.545), base.spread, max(d.width, d.height) * u)
+        case .chandelier:
+            let ringY = min(0.34, 40 * u / size.height)
+            return (CGPoint(x: base.at.x, y: ringY * 1.05), base.spread, max(d.width, d.height) * u)
+        default:
+            return (base.at, base.spread, max(size.width, size.height))
+        }
+    }
+
     /// Where on it there is open water, as fractions of its rectangle.
     /// (The spider drinks at the same water: see `HabitatItemKind.waterArea`.)
     static func waterSurface(_ kind: HabitatItemKind) -> CGRect? { kind.waterArea }
@@ -79,6 +99,7 @@ extension HabitatArt {
 
     static func contactShadow(_ ctx: CGContext, _ r: CGRect, _ kind: HabitatItemKind) {
         let w = r.width * kind.definition.shadow
+        guard w > 0.5 else { return }
         let h = min(max(r.height * 0.12, 5), 12)
         ctx.saveGState()
         ctx.translateBy(x: r.midX, y: r.minY + 1)
@@ -834,7 +855,7 @@ extension HabitatArt {
         let item = HabitatItem(id: 0, kind: kind, x: 0, y: 0, w: w, h: h, flipped: false, seed: 4242, front: false)
         let img = image(CGSize(width: side, height: side), scale: 2) { ctx in
             let r = CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h)
-            if !kind.hangs { contactShadow(ctx, r, kind) }
+            if !kind.hangs, kind.definition.mount != .wall { contactShadow(ctx, r, kind) }
             paintItem(kind, seed: item.seed, in: r, biome: .meadow, ctx)
         }
         return NSImage(cgImage: img!, size: CGSize(width: side, height: side))

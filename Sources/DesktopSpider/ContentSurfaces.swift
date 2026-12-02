@@ -47,7 +47,13 @@ final class ContentWatcher {
             let gone = out.map(\.key)
             for id in gone { drop(id) }
             // (And whatever was switched on in them to read them, off.)
-            reader.restore(Set(out.values.map(\.window.pid)))
+            // (Also any of them running but not being climbed just now: covered,
+            // minimized, on another Space; they may have been read earlier.)
+            var pids = Set(out.values.map(\.window.pid))
+            for id in blockedApps.subtracting(oldValue) {
+                for a in NSRunningApplication.runningApplications(withBundleIdentifier: id) { pids.insert(a.processIdentifier) }
+            }
+            reader.restore(pids)
             if !gone.isEmpty { changed(settled: true) }
         }
     }
@@ -599,14 +605,16 @@ final class ContentWatcher {
                 sites[id]?.busy = true
                 sites[id]?.readAfterScroll = false
                 let w = s.window
-                let dueWas = s.dueAt
+                // (Not due while it is read, so a click or a resize meanwhile
+                // can ask for sooner with a min().)
+                sites[id]?.dueAt = .infinity
                 reader.read(window: id, pid: w.pid, frame: w.frame, primaryTop: top) { [weak self] r in
                     guard let self, var q = self.sites[id], q.source == .app else { return }
                     let now = CACurrentMediaTime()
                     q.busy = false
                     guard let r else {
                         // It would not say: again in a while.
-                        q.dueAt = now + 5
+                        q.dueAt = min(q.dueAt, now + 5)
                         self.sites[id] = q
                         return
                     }
@@ -637,8 +645,8 @@ final class ContentWatcher {
                     // (Unless one was asked for sooner while this was under
                     // way — a click, a resize: that still stands.)
                     let next = CACurrentMediaTime() + min(2.5 * pow(1.5, Double(same)), 9) * (self.lowPower ? 2 : 1)
-                    let asked = self.sites[id]?.dueAt ?? dueWas
-                    self.sites[id]?.dueAt = asked != dueWas ? min(asked, next) : next
+                    let asked = self.sites[id]?.dueAt ?? .infinity
+                    self.sites[id]?.dueAt = min(asked, next)
                 }
             }
         }

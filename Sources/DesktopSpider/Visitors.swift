@@ -139,7 +139,7 @@ final class Playground {
     var busy: Bool { tag != nil }
     /// Tools only: tags so far, hellos and dances so far, and a game on demand.
     private(set) var debugTags = 0
-    var debugMeetings: Int { lastMet.count }
+    private(set) var debugMeetings = 0
     func debugStartTag(it: Spider, runner: Spider) {
         tag = Tag(it: it, runner: runner, until: CACurrentMediaTime() + 20, countUntil: CACurrentMediaTime() + 0.5)
     }
@@ -152,6 +152,9 @@ final class Playground {
 
         guard now >= nextLook else { return }
         nextLook = now + 0.25
+        // Forget old meetings, so a visitor that left leaves nothing behind.
+        lastMet = lastMet.filter { now - $0.value <= 25 }
+        lastStartled = lastStartled.filter { now - $0.value <= 3 }
 
         for (i, a) in everyone.enumerated() {
             for b in everyone[(i + 1)...] where a.map === b.map {
@@ -168,6 +171,7 @@ final class Playground {
                 let key: Set<ObjectIdentifier> = [ObjectIdentifier(a), ObjectIdentifier(b)]
                 guard now - (lastMet[key] ?? -99) > 25 else { continue }
                 lastMet[key] = now
+                debugMeetings += 1
                 if chance(0.65) {
                     a.greetFriend(at: b.worldPos)
                     b.greetFriend(at: a.worldPos)
@@ -194,7 +198,7 @@ final class Playground {
         guard var g = tag else { return }
         guard let it = g.it, let runner = g.runner, it.map === runner.map,
               !it.config.paused, !runner.config.paused, !it.isHeld, !runner.isHeld,
-              it.laser == nil, now < g.until else {
+              it.laser == nil, it.departing == nil, runner.departing == nil, now < g.until else {
             endTag(now: now)
             return
         }

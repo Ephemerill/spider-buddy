@@ -68,11 +68,14 @@ extension HabitatArt {
         let hw = st.halfWidths(sp)
         // Each point's side toward the light (the top left).
         let lightDir = V2(-0.45, 0.9).normalized
-        let normals: [V2] = sp.indices.map { i in
+        // One side for the whole stick, so a curve never flips it mid-way.
+        var normals: [V2] = sp.indices.map { i in
             let d = (sp[min(i + 1, sp.count - 1)] - sp[max(i - 1, 0)]).normalized
-            let n = V2(-d.y, d.x)
-            return n.dot(lightDir) >= 0 ? n : -n
+            return V2(-d.y, d.x)
         }
+        for i in normals.indices.dropFirst() where normals[i].dot(normals[i - 1]) < 0 { normals[i] = -normals[i] }
+        let lit = normals.reduce(CGFloat(0)) { $0 + $1.dot(lightDir) }
+        if lit < 0 { normals = normals.map { -$0 } }
         func offset(_ k: CGFloat) -> CGPath {
             let p = CGMutablePath()
             for i in sp.indices {

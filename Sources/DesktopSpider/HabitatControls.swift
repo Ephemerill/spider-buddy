@@ -88,12 +88,12 @@ final class WeatherPanel: NSView {
     private var tileGrid = NSView()
     private var tilesBiome: Biome?
     private var listNote = NSTextField(wrappingLabelWithString: "")
-    private let resetButton = HabitatButton(title: "Back to Its Own", symbol: "arrow.counterclockwise")
+    private let resetButton = HabitatButton(title: "Reset to Default Weather", symbol: "arrow.counterclockwise")
     private let paceSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let amountSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private var paceRow = NSView(), amountRow = NSView()
     private var outsideNote = NSTextField(wrappingLabelWithString: "")
-    private let outsideButton = HabitatButton(title: "Look Up the Weather Outside", symbol: "location")
+    private let outsideButton = HabitatButton(title: "Turn On Weather Lookup", symbol: "location")
 
     override var isFlipped: Bool { true }
 
@@ -128,10 +128,8 @@ final class WeatherPanel: NSView {
 
         bringButton.target = self
         bringButton.action = #selector(showBringMenu)
-        bringButton.toolTip = "Have some weather come in right now"
         clearButton.target = controller
         clearButton.action = #selector(HabitatController.weatherClear)
-        clearButton.toolTip = "Clear the weather away, for now"
         let nowButtons = PanelKit.row([bringButton, clearButton], width: inner)
 
         // What comes, for good.
@@ -141,9 +139,7 @@ final class WeatherPanel: NSView {
         mode.font = .systemFont(ofSize: 12)
         mode.translatesAutoresizingMaskIntoConstraints = false
         mode.widthAnchor.constraint(equalToConstant: inner).isActive = true
-        mode.setToolTip("Weather rolls in now and then, and clears again", forSegment: 0)
-        mode.setToolTip("Keep one kind of weather for good", forSegment: 1)
-        mode.setToolTip("The weather where you are", forSegment: 2)
+        mode.setToolTip("Matches the weather where you are", forSegment: 2)
 
         listNote = PanelKit.note("", width: inner)
         // Clear skies go last: they only show while keeping one kind.
@@ -161,7 +157,7 @@ final class WeatherPanel: NSView {
 
         resetButton.target = self
         resetButton.action = #selector(resetTapped)
-        resetButton.toolTip = "Only the weather that comes to this scenery by itself"
+        resetButton.toolTip = "Puts back the weather this scenery comes with. The sliders stay as they are."
 
         func sliderRow(_ title: String, low: String, high: String, _ s: NSSlider, action: Selector) -> NSView {
             let label = NSTextField(labelWithString: title)
@@ -252,12 +248,12 @@ final class WeatherPanel: NSView {
                 t.isHidden = k == .clear
                 t.selected = list.contains(k)
                 t.alphaValue = list.contains(k) ? 1 : 0.45
-                t.toolTip = list.contains(k) ? "\(k.blurb) — comes to the \(b.label). Click to take it out." : "\(k.blurb). Click to have it come to the \(b.label) too."
+                t.toolTip = list.contains(k) ? "\(k.blurb). Click to remove it." : "\(k.blurb). Click to add it."
             case .always:
                 t.isHidden = false
                 t.selected = s.always == k
                 t.alphaValue = 1
-                t.toolTip = "\(k.blurb). Click to keep it that way."
+                t.toolTip = "\(k.blurb). Click to have this weather all the time."
             case .outside:
                 t.isHidden = true
             }
@@ -266,11 +262,11 @@ final class WeatherPanel: NSView {
         tileGrid.isHidden = s.mode == .outside
         listNote.isHidden = s.mode == .outside
         listNote.stringValue = changing
-            ? "Lit up: comes to the \(b.label) now and then, with clear skies in between. Click one to add it or take it out."
-            : "Click one to keep it that way."
+            ? "The lit-up ones come and go in this scenery. Click one to add or remove it."
+            : "Click one to have that weather all the time."
         resetButton.isHidden = !changing
         resetButton.isEnabled = s.isCustom(b)
-        resetButton.set(title: "Back to the \(b.label)’s Own", symbol: "arrow.counterclockwise")
+        resetButton.set(title: "Reset to Default Weather", symbol: "arrow.counterclockwise")
         paceRow.isHidden = !changing
         amountRow.isHidden = !changing
         if abs(paceSlider.doubleValue - Double(s.pace)) > 0.001 { paceSlider.doubleValue = Double(s.pace) }
@@ -279,8 +275,8 @@ final class WeatherPanel: NSView {
         outsideNote.isHidden = s.mode != .outside
         outsideButton.isHidden = s.mode != .outside || available
         outsideNote.stringValue = available
-            ? "The tank has the weather where you are — rain when it rains, snow when it snows. It’s looked up every twenty minutes, from Open-Meteo, going by roughly where your internet connection is. " + (c.outsideSummary() ?? "Looking it up…")
-            : "To follow the weather where you are, the app looks it up every twenty minutes (from Open-Meteo, going by roughly where your internet connection is). That’s off at the moment."
+            ? (c.outsideSummary() ?? "Looking up the weather outside…") + " The weather updates every twenty minutes from Open-Meteo, using a rough location based on your internet connection."
+            : "Weather lookup is off. Turn it on and the tank follows the weather where you are, checked every twenty minutes with Open-Meteo using a rough location from your internet connection."
         layoutSubtreeIfNeeded()
     }
 
@@ -297,7 +293,7 @@ final class WeatherPanel: NSView {
         }
         if c.weather.settings.mode == .changing {
             menu.addItem(.separator())
-            let other = NSMenuItem(title: "Something Else — Surprise Me", action: #selector(HabitatController.weatherChangeNow), keyEquivalent: "")
+            let other = NSMenuItem(title: "Surprise Me", action: #selector(HabitatController.weatherChangeNow), keyEquivalent: "")
             other.target = c
             other.image = NSImage(systemSymbolName: "shuffle", accessibilityDescription: nil)
             menu.addItem(other)

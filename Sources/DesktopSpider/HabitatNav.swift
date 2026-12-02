@@ -1068,7 +1068,8 @@ private final class Flight {
     struct Landing { var loop: Int32; var seg: Int32; var along: CGFloat; var point: V2; var vel: V2 }
 
     /// Where a leap from `p` launched at `launch` comes down, flown frame by
-    /// frame as `Spider.updateAirborne` flies it — if it comes down cleanly
+    /// frame as `Spider.updateAirborne` flies it (in still air: the ways are
+    /// worked out once per layout, so the wind is left out) — if it comes down cleanly
     /// near `target`, passing nothing else it might catch hold of first.
     func fly(from p: V2, launch: V2, launchLoop: Int32, target: V2) -> Landing? {
         let dt: CGFloat = 1.0 / 60

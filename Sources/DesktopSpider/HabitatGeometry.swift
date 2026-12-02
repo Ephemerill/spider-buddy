@@ -484,6 +484,19 @@ extension HabitatShape {
                 if best == nil || q.y > best!.y { best = q }
             }
         }
+        // A long straight top has no vertex near x: take the top edge's height there.
+        if best == nil, let x = x {
+            for p in parts {
+                let o = p.outline
+                for i in o.indices {
+                    let a = o[i], b = o[(i + 1) % o.count]
+                    // Tops run left to right (clockwise, solid below).
+                    guard b.x > a.x, x >= a.x, x <= b.x else { continue }
+                    let y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+                    if best == nil || y > best!.y { best = V2(x, y) }
+                }
+            }
+        }
         return best.map { ObjectAnchor(kind: .perch, point: $0, normal: V2(0, 1)) }
     }
     /// The lowest point of some parts near `x`: an underside to tie to.
@@ -1373,14 +1386,16 @@ enum SurfaceTrace {
                 guard let hit = best else { continue }
                 var o = t.chains[hit.chain]
                 let x = o.pts[hit.piece], y = o.pts[(hit.piece + 1) % o.pts.count]
-                let len = x.distance(to: y)
-                if hit.t * len < 0.05 {
+                // (`projectOnSegment` gives how far along the piece, in
+                // points, not a fraction of it.)
+                let len = x.distance(to: y), along = hit.t
+                if along < 0.05 {
                     // (Right on a point of it already: that point.)
                     t.chains[a].vertexIDs[atEnd ? ch.vertexIDs.count - 1 : 0] = o.vertexIDs[hit.piece]
-                } else if (1 - hit.t) * len < 0.05, o.closed || hit.piece + 1 < o.vertexIDs.count {
+                } else if len - along < 0.05, o.closed || hit.piece + 1 < o.vertexIDs.count {
                     t.chains[a].vertexIDs[atEnd ? ch.vertexIDs.count - 1 : 0] = o.vertexIDs[(hit.piece + 1) % o.vertexIDs.count]
                 } else {
-                    t.vertices.append(x + (y - x) * hit.t)
+                    t.vertices.append(x + (y - x) * (along / len))
                     let v = t.vertices.count - 1
                     o.pts.insert(t.vertices[v], at: hit.piece + 1)
                     o.vertexIDs.insert(v, at: hit.piece + 1)

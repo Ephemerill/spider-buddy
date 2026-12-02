@@ -137,10 +137,12 @@ publish_appcast() {
 if [ "$MODE" = "--appcast" ]; then
   need_gh
   body="$(gh release view "$TAG" -R "$REPO" --json body -q .body)"
-  if [ ! -f "$DMG" ]; then
-    echo "==> Fetching $(basename "$DMG") from the release"
-    gh release download "$TAG" -R "$REPO" -p "$(basename "$DMG")" -D build
-  fi
+  # Always sign the published asset itself; a local .dmg may be a different build.
+  fetched="$(mktemp -d)"
+  trap 'rm -rf "$fetched"' EXIT
+  echo "==> Fetching $(basename "$DMG") from the release"
+  gh release download "$TAG" -R "$REPO" -p "$(basename "$DMG")" -D "$fetched"
+  DMG="$fetched/$(basename "$DMG")"
   [ -d "$APP" ] || { echo "$APP is missing (needed for its architectures); run tools/release.sh first"; exit 1; }
   echo "==> Writing the appcast for $TAG"
   write_appcast "${body%%"$MARKER"*}"
@@ -216,6 +218,10 @@ if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
     write_appcast "${body%%"$MARKER"*}"
   fi
   gh release upload "$TAG" "$DMG" --clobber -R "$REPO"
+  # New notes go on the release page too, so it matches the appcast.
+  [ -z "$NOTES_TEXT" ] || gh release edit "$TAG" -R "$REPO" --notes "$NOTES_TEXT
+
+$INSTALL"
 else
   echo "==> Creating release $TAG"
   gh release create "$TAG" "$DMG" -R "$REPO" \

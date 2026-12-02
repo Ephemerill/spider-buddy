@@ -16,7 +16,9 @@ import Network
 // its manifest). What comes over it is positions and sizes, and the name
 // of the site (to keep out of the ones you say to): never anything on the
 // page. What goes back is whether to report at all, and that list of
-// sites — which is nobody else's to read, or to change.
+// sites. (The browser's word for who is on the line is all there is to go
+// on: another program on this Mac could say the same, so what is taken
+// from the line is kept small and plain.)
 
 final class PageBridge {
     /// A box on a page, as the page has it: in the page's own pixels from
@@ -114,12 +116,20 @@ final class PageBridge {
     private var nextLine = 1
     private let queue = DispatchQueue(label: "spider.bridge", qos: .userInitiated)
     private var portIndex = 0
+    /// Whether the line is meant to be up (start() to stop()), so a late
+    /// failure or a retry does not bring it back after it was put down.
+    private var wanted = false
+    /// How many sites each line has asked to keep out of, so far.
+    private var keepOutsSaid: [Int: Int] = [:]
+    private static let mostKeepOuts = 200
+    private static let longestHost = 253
     private var config: (on: Bool, blocked: [String]) = (false, [])
 
     var running: Bool { listener != nil }
 
     func start() {
-        guard listener == nil else { return }
+        wanted = true
+        guard listener == nil, portIndex < PageBridge.ports.count else { return }
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
         ws.maximumMessageSize = PageBridge.biggest
@@ -144,7 +154,15 @@ final class PageBridge {
               let l = try? NWListener(using: params, on: port) else { tryNextPort(); return }
         l.newConnectionHandler = { [weak self] c in self?.accept(c) }
         l.stateUpdateHandler = { [weak self] state in
-            if case .failed = state { DispatchQueue.main.async { self?.listener = nil; self?.tryNextPort() } }
+            if case .failed = state {
+                DispatchQueue.main.async {
+                    // (Only if it is still the line in use: not one that was
+                    // put down, or put up again, since.)
+                    guard let self, self.listener === l else { return }
+                    self.listener = nil
+                    self.tryNextPort()
+                }
+            }
         }
         l.start(queue: queue)
         listener = l
@@ -153,12 +171,22 @@ final class PageBridge {
     private func tryNextPort() {
         listener?.cancel()
         listener = nil
+        guard wanted else { return }
         portIndex += 1
-        guard portIndex < PageBridge.ports.count else { return }
+        guard portIndex < PageBridge.ports.count else {
+            // Every port busy: try them all again in a while.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self, self.wanted, self.listener == nil else { return }
+                self.portIndex = 0
+                self.start()
+            }
+            return
+        }
         start()
     }
 
     func stop() {
+        wanted = false
         listener?.cancel()
         listener = nil
         portIndex = 0
@@ -170,6 +198,7 @@ final class PageBridge {
         windows = [:]
         showing = [:]
         keptOut = [:]
+        keepOutsSaid = [:]
         lines = []
     }
 
@@ -196,7 +225,11 @@ final class PageBridge {
     // MARK: The line
 
     private func accept(_ c: NWConnection) {
-        guard connections.count < PageBridge.mostLines else { c.cancel(); return }
+        if connections.count >= PageBridge.mostLines {
+            // (Ones not yet through the handshake give way to a new one.)
+            for (k, o) in connections where o.state != .ready { o.cancel(); connections[k] = nil }
+            guard connections.count < PageBridge.mostLines else { c.cancel(); return }
+        }
         let line = nextLine
         nextLine += 1
         connections[line] = c
@@ -218,6 +251,7 @@ final class PageBridge {
                     self.showing = self.showing.filter { $0.key.line != line }
                     self.windows[line] = nil
                     self.keptOut[line] = nil
+                    self.keepOutsSaid[line] = nil
                     self.onConnection?()
                     self.onState?()
                 }
@@ -225,6 +259,8 @@ final class PageBridge {
             }
         }
         c.start(queue: queue)
+        // One that has not got through the handshake in a few seconds is let go.
+        queue.asyncAfter(deadline: .now() + 5) { if c.state != .ready { c.cancel() } }
         receive(c, line)
     }
 
@@ -332,7 +368,7 @@ final class PageBridge {
         case "hello":
             return .hello(m["version"] as? String ?? "")
         case "keepOut":
-            guard let host = m["host"] as? String, !host.isEmpty else { return .nothing }
+            guard let host = m["host"] as? String, !host.isEmpty, host.count <= PageBridge.longestHost else { return .nothing }
             return .keepOut(host.lowercased(), m["on"] as? Bool ?? true)
         default:
             return .nothing
@@ -366,6 +402,8 @@ final class PageBridge {
             for t in tabs { pages[Key(line: line, tab: t.tab)]?.window = t.window }
             onState?()
         case .keepOut(let host, let on):
+            keepOutsSaid[line, default: 0] += 1
+            guard keepOutsSaid[line]! <= PageBridge.mostKeepOuts else { return }
             onKeepOut?(host, on)
         case .hello(let version):
             onVersion?(line, version)

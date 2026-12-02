@@ -53,7 +53,13 @@ enum HabitatPainter {
         let id = ObjectIdentifier(layer)
         let gen = claim(id)
         queue.addOperation { [weak layer] in
-            guard layer != nil, isLatest(id, gen) else { return }
+            guard layer != nil else {
+                // Gone before it started: its entry goes with it.
+                lock.lock(); defer { lock.unlock() }
+                if latest[id] == gen { latest[id] = nil }
+                return
+            }
+            guard isLatest(id, gen) else { return }
             let img = work()
             DispatchQueue.main.async {
                 guard isLatest(id, gen, finishing: true), let layer, still() else { return }
@@ -129,7 +135,15 @@ final class HabitatSceneView: NSView {
     var spiderName = "" { didSet { findButton.set(title: HabitatSceneView.findTitle(spiderName), symbol: findSymbol) } }
 
     var editing = false {
-        willSet { if newValue, !editing { shutDoorsItOpened() } }
+        willSet {
+            if newValue, !editing {
+                shutDoorsItOpened()
+                // Decorating starts: whatever is in hand is let go.
+                if holdingSpider { NSCursor.pop(); spider?.endGrab(throwVelocity: .zero) }
+                if let p = grabbedPrey { spider?.endPreyGrab(p, throwVelocity: .zero) }
+                holdingSpider = false; grabbedPrey = nil; dragSamples = []
+            }
+        }
         didSet {
             guard editing != oldValue else { return }
             if !editing { select(nil) }
@@ -1191,6 +1205,7 @@ final class HabitatSceneView: NSView {
                 preyLayers[id] = n
                 return n
             }()
+            if l.contentsScale != scale { l.contentsScale = scale }
             l.prey = p
             let side = 52 * p.drawScale
             guard seen.insetBy(dx: -side, dy: -side).contains(p.pos.point) else {
@@ -2588,6 +2603,11 @@ final class ItemLayer: CALayer {
         let to = leafAngle(open: open)
         let was = leafOpen
         leafOpen = open
+        // Toggled again mid-swing: it turns on from where it is.
+        let shownAngle = leafFace.presentation()?.value(forKeyPath: "transform.rotation.y") as? CGFloat
+        let shownFace = leafFace.presentation()?.opacity
+        let shownEdge = leafEdge.presentation()?.opacity
+        let swinging = leafFace.animation(forKey: "swing") != nil
         leafFace.transform = CATransform3DMakeRotation(to, 0, 1, 0)
         leafFace.opacity = open ? 1 : 0
         leafEdge.opacity = open ? 0 : 1
@@ -2595,19 +2615,21 @@ final class ItemLayer: CALayer {
         guard let was, was != open else { return }
         let duration: CFTimeInterval = 0.55
         let turn = CABasicAnimation(keyPath: "transform.rotation.y")
-        turn.fromValue = leafAngle(open: was)
+        turn.fromValue = swinging ? (shownAngle ?? leafAngle(open: was)) : leafAngle(open: was)
         turn.toValue = to
         turn.duration = duration
         turn.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0.0, 0.2, 1.0)
         leafFace.add(turn, forKey: "swing")
         // Edge on, its face can't be seen, only its edge; turned, the other way.
         let face = CAKeyframeAnimation(keyPath: "opacity")
-        face.values = open ? [0, 1, 1] : [1, 1, 0]
+        let f0 = swinging ? shownFace ?? (open ? 0 : 1) : (open ? 0 : 1)
+        face.values = open ? [f0, 1, 1] : [f0, 1, 0]
         face.keyTimes = open ? [0, 0.18, 1] : [0, 0.82, 1]
         face.duration = duration
         leafFace.add(face, forKey: "show")
         let edgeFade = CAKeyframeAnimation(keyPath: "opacity")
-        edgeFade.values = open ? [1, 0, 0] : [0, 0, 1]
+        let e0 = swinging ? shownEdge ?? (open ? 1 : 0) : (open ? 1 : 0)
+        edgeFade.values = open ? [e0, 0, 0] : [e0, 0, 1]
         edgeFade.keyTimes = open ? [0, 0.3, 1] : [0, 0.7, 1]
         edgeFade.duration = duration
         leafEdge.add(edgeFade, forKey: "show")
@@ -2754,8 +2776,8 @@ final class ItemLayer: CALayer {
         if let glow = HabitatArt.glowColour(item.kind, seed: item.seed, biome: biome) {
             // A soft light that breathes.
             let g = CALayer()
-            let spot = HabitatArt.glowSpot(item.kind)
-            let radius = max(r.width, r.height) * spot.spread
+            let spot = HabitatArt.glowSpot(item.kind, size: r.size)
+            let radius = spot.radiusBase * spot.spread
             g.contents = HabitatArt.softDot(radius, HabitatArt.alpha(glow, 0.55), core: 0.2)
             // (Flipped, its light is on the other side.)
             let fx = item.flipped ? 1 - spot.at.x : spot.at.x

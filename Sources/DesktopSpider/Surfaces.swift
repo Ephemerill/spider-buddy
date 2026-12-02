@@ -846,7 +846,7 @@ final class SurfaceMap {
             let showRecents = d?.object(forKey: "show-recents") as? Bool ?? true
             let recents = showRecents ? min((d?.array(forKey: "recent-apps") ?? []).count, 3) : 0
             let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0)
-            dockPrefs = (now, tile > 8 ? tile : 48, pinned.union(["com.apple.finder"]), apps.count + 1,
+            dockPrefs = (now, tile > 8 ? tile : 64, pinned.union(["com.apple.finder"]), apps.count + 1,
                          (d?.array(forKey: "persistent-others") ?? []).count, recents)
         }
         guard let p = dockPrefs else { return nil }

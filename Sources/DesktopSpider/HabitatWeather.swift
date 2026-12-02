@@ -479,11 +479,12 @@ final class WeatherLayers {
         for e in [splashes, hailFloor] { e.birthRate = 0 }
         marks = []
         prints.path = nil
-        let rates = [snowE.birthRate, sideE.birthRate]
+        // The snow keeps whatever rate it falls at; what blows in from the
+        // side is switched on by `layoutView` (its cells set the rates).
+        let snowRate = snowE.birthRate
         viewSize = .zero
         layoutView(vs)
-        snowE.birthRate = rates[0]
-        sideE.birthRate = rates[1]
+        snowE.birthRate = snowRate
     }
 
     /// The glass is this size now: what is sized to it — the rain in front
@@ -616,6 +617,8 @@ final class WeatherLayers {
         }
         setEmitter(sideE, side, shape: .rectangle, at: CGPoint(x: -14 * u, y: VH * 0.5), size: CGSize(width: 2, height: VH * 1.05))
         sideE.birthRate = 1
+        // The cells are new, born at nothing: what blows is set afresh.
+        sideRates = [:]
         sideFrom = 1
         lastSideSpeed = -1
         followedAt = .null
@@ -658,7 +661,7 @@ final class WeatherLayers {
             e.emitterPosition = CGPoint(x: v.midX, y: G - 4)
             e.emitterSize = CGSize(width: wide, height: e === splashes ? 12 : 10)
             // As many a point as there ever were.
-            e.setValue(170 * wide / 860, forKeyPath: e === splashes ? "emitterCells.drop.birthRate" : "emitterCells.bounce.birthRate")
+            e.setValue((e === splashes ? 170 : 60) * wide / 860, forKeyPath: e === splashes ? "emitterCells.drop.birthRate" : "emitterCells.bounce.birthRate")
             e.setValue((e === splashes ? 70 : 16) * wide / 860, forKeyPath: e === splashes ? "emitterCells.ring.birthRate" : "emitterCells.lying.birthRate")
         }
         aimSnow(force: true)

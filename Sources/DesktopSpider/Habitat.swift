@@ -84,10 +84,18 @@ struct Habitat: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case biome, items, nextID, world, links }
 
+    /// Decodes to nil rather than throwing, so one bad entry doesn't sink the list.
+    private struct Lossy<T: Decodable>: Decodable {
+        let value: T?
+        init(from d: Decoder) throws { value = try? T(from: d) }
+    }
+
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        biome = try c.decode(Biome.self, forKey: .biome)
-        items = try c.decode([HabitatItem].self, forKey: .items)
+        // A scenery or thing this build doesn't know (a habitat saved by another
+        // version) is dropped or swapped, not the whole tank.
+        biome = (try? c.decode(Biome.self, forKey: .biome)) ?? .forest
+        items = try c.decode([Lossy<HabitatItem>].self, forKey: .items).compactMap(\.value)
         nextID = try c.decode(Int.self, forKey: .nextID)
         world = try c.decodeIfPresent(CGSize.self, forKey: .world)
         links = try c.decodeIfPresent([HabitatLink].self, forKey: .links) ?? []
@@ -479,10 +487,12 @@ struct HabitatRegion: Equatable {
         var cuts: [CGFloat] = [0]
         var reach: CGFloat = 0
         // (What hangs from the lid, and small things, don't join parts up.)
-        for (i, it) in sorted.enumerated() where !it.kind.hangs && it.w > 60 {
+        var seenWide = false
+        for it in sorted where !it.kind.hangs && it.w > 60 {
             let lo = it.x - it.w / 2
-            if i > 0, lo - reach > 150 { cuts.append(((lo + reach) / 2).rounded()) }
+            if seenWide, lo - reach > 150 { cuts.append(((lo + reach) / 2).rounded()) }
             reach = max(reach, it.x + it.w / 2)
+            seenWide = true
         }
         cuts.append(W)
         // Long stretches split evenly.
@@ -601,7 +611,8 @@ private struct LayoutBuilder {
         guard span > 200, !kinds.isEmpty else { return }
         let n = open ? kinds.count : max(1, Int((span / 540).rounded()))
         // With room for fewer than there are, the one by the glass is kept.
-        let laid = n >= kinds.count ? (0..<n).map { kinds[$0 % kinds.count] } : Array(kinds.prefix(n - 1)) + [kinds.last!]
+        // With room for more, they repeat, but the last still ends it.
+        let laid = n >= kinds.count ? (0..<(n - 1)).map { kinds[$0 % kinds.count] } + [kinds.last!] : Array(kinds.prefix(n - 1)) + [kinds.last!]
         let dir: CGFloat = b > a ? 1 : -1
         for (k, kind) in laid.enumerated() {
             let lo = a + dir * span * CGFloat(k) / CGFloat(n), hi = a + dir * span * CGFloat(k + 1) / CGFloat(n)

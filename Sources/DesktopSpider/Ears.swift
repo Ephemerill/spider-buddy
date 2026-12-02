@@ -131,6 +131,7 @@ final class Ears {
         playingApps = apps
         if apps.isEmpty {
             nobodyPlayingFor += dt
+            silentWhilePlayingFor = 0
             // A pause between songs is not the end: the tap stays open a
             // little while.
             if tapOpen, nobodyPlayingFor > 12 { closeTap() }
@@ -146,7 +147,9 @@ final class Ears {
         // opened again now and then, so it hears once it is).
         if tapOpen, !apps.isEmpty, h.silent, now - tapOpenedAt > 3 {
             silentWhilePlayingFor += dt
-            if now - tapOpenedAt > 10 {
+            // Rebuild now and then, but slowly once it looks deaf (a quiet
+            // passage or a pause is not worth tearing the tap down for).
+            if now - tapOpenedAt > (silentWhilePlayingFor > 20 ? 60 : 10) {
                 closeTap()
                 openTap()
             }
@@ -295,7 +298,6 @@ final class Ears {
         aggregateID = agg
         procID = proc
         tapOpenedAt = CACurrentMediaTime()
-        silentWhilePlayingFor = 0
         if log { fputs(String(format: "ears: tap open at %.0f Hz on %@, latency %.0f ms\n", rate, outputUID, outputLatency * 1000), stderr) }
     }
 

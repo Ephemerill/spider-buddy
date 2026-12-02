@@ -913,6 +913,7 @@ final class TraceKeeper {
                 if pin.u < 0 || pin.u > 1 {
                     // Off the end of its ledge.
                     l.rest = nil
+                    l.hidden = false
                     l.vel = f.tangent * l.slide
                     l.spin = -l.slide * 0.05
                     l.slide = 0
@@ -1239,6 +1240,8 @@ enum LeftoverArt {
 /// redrawn only when they change.
 final class TraceView: NSView {
     var worldOrigin = CGPoint.zero
+    /// The origin the layers were last drawn with.
+    private var drawnOrigin = CGPoint.zero
     /// Each line twice: a faint dark edge under the silk, so it shows on
     /// white as well as on dark (a shadow would be redrawn off screen every
     /// time the line moves).
@@ -1283,6 +1286,13 @@ final class TraceView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let o = V2(worldOrigin.x, worldOrigin.y)
+        if drawnOrigin != worldOrigin {
+            // The screens moved: everything is baked in view space, so redraw it all.
+            drawnOrigin = worldOrigin
+            for s in k.strands { s.dirty = true }
+            for w in k.webs { w.dirty = true }
+            for l in k.leftovers { l.dirty = true }
+        }
 
         var live = Set<Int>()
         for s in k.strands where s.rope.live {

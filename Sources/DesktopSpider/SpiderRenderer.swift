@@ -560,13 +560,15 @@ enum SpiderRenderer {
         // window: cut it out of everything drawn from here on.
         if !pose.hiddenBy.isEmpty {
             let big = CGRect(x: -bounds.width, y: -bounds.height, width: bounds.width * 2, height: bounds.height * 2)
-            let p = CGMutablePath()
-            p.addRect(big)
+            // One clip per window, so windows that overlap each other
+            // don't un-cut the part they share.
             for r in pose.hiddenBy {
+                let p = CGMutablePath()
+                p.addRect(big)
                 p.addRect(r.offsetBy(dx: -pose.pos.x, dy: -pose.pos.y).intersection(big))
+                ctx.addPath(p)
+                ctx.clip(using: .evenOdd)
             }
-            ctx.addPath(p)
-            ctx.clip(using: .evenOdd)
         }
 
         // Emotes ride above the spider in screen space, so draw them before the
@@ -922,7 +924,7 @@ enum SpiderRenderer {
         // Back legs first so the front pair sits on top.
         let order = far ? [7, 6, 5, 4] : [3, 2, 1, 0]
         for idx in order where idx < pose.legs.count {
-            drawLeg(pose.legs[idx], index: idx, far: far, profile: profile, look: look, pal: pal,
+            drawLeg(pose.legs[idx], index: whichLeg(idx, pose), far: far, profile: profile, look: look, pal: pal,
                     which: whichLeg(idx, pose), in: ctx)
         }
     }
@@ -2829,12 +2831,49 @@ enum SpiderRenderer {
 
             let ry = r * look.eyeSquash
             let rect = CGRect(x: e.c.x - r, y: e.c.y - ry, width: r * 2, height: ry * 2)
+            // Lids and the closed-eye lashes, for every eye style.
+            // (A wink shuts one of each pair.)
+            let shut = i % 2 == 1 ? max(blink, clamp(pose.wink, 0, 1)) : blink
+            func lids() {
+                if shut > 0.01 {
+                    ctx.saveGState()
+                    ctx.addEllipse(in: rect.insetBy(dx: -0.7, dy: -0.7))
+                    ctx.clip()
+                    let top = e.c.y + ry + 1.2
+                    let coverH = (ry * 2 + 2.4) * shut
+                    ctx.setFillColor(pal.paint?.colour(at: e.c).cg ?? pal.headFill)
+                    ctx.fill(CGRect(x: e.c.x - r - 1.5, y: top - coverH,
+                                    width: r * 2 + 3, height: coverH))
+                    ctx.setStrokeColor(pal.outline.copy(alpha: 0.55)!)
+                    ctx.setLineWidth(1.0)
+                    ctx.beginPath()
+                    ctx.move(to: CGPoint(x: e.c.x - r - 1, y: top - coverH))
+                    ctx.addLine(to: CGPoint(x: e.c.x + r + 1, y: top - coverH))
+                    ctx.strokePath()
+                    ctx.restoreGState()
+                }
+                // Shut tight — asleep, or the bottom of a blink — the eye is
+                // still there, closed: the lid's lashes in a soft downward curve
+                // across it, not just head where the eye was.
+                let closed = smoothstep(clamp((shut - 0.6) / 0.35, 0, 1))
+                if closed > 0.01 {
+                    let y = e.c.y - ry * 0.2
+                    let w = r * 0.92
+                    ctx.setStrokeColor(pal.eyeDark.copy(alpha: closed)!)
+                    ctx.setLineWidth(e.big ? 1.9 : 1.3)
+                    ctx.setLineCap(.round)
+                    ctx.beginPath()
+                    ctx.move(to: CGPoint(x: e.c.x - w, y: y + ry * 0.12))
+                    ctx.addQuadCurve(to: CGPoint(x: e.c.x + w, y: y + ry * 0.12), control: CGPoint(x: e.c.x, y: y - ry * 0.5))
+                    ctx.strokePath()
+                }
+            }
             if look.eyes == .glowing {
                 // Lit from within: a halo round each, and a pale iris.
                 let glow = RGB(0.55, 1.0, 0.72)
                 for k in 1...3 {
                     let g = CGFloat(k) * 1.4
-                    ctx.setFillColor(glow.alpha(0.12))
+                    ctx.setFillColor(glow.alpha(0.12 * (1 - shut)))
                     ctx.fillEllipse(in: rect.insetBy(dx: -g, dy: -g))
                 }
                 ctx.setFillColor(pal.eyeDark)
@@ -2844,6 +2883,7 @@ enum SpiderRenderer {
                 ctx.setFillColor(pal.eyeDark)
                 let pr = r * 0.3
                 ctx.fillEllipse(in: CGRect(x: e.c.x + look2.x * r * 0.25 - pr, y: e.c.y + look2.y * r * 0.25 - pr, width: pr * 2, height: pr * 2))
+                lids()
                 continue
             }
             ctx.setFillColor(pal.eyeDark)
@@ -2874,6 +2914,7 @@ enum SpiderRenderer {
                     if k == 0 { ctx.move(to: pt) } else { ctx.addLine(to: pt) }
                 }
                 ctx.strokePath()
+                lids()
                 continue
             }
             if look.eyes == .hearts {
@@ -2883,6 +2924,7 @@ enum SpiderRenderer {
                 ctx.setFillColor(white)
                 let g = r * 0.16
                 ctx.fillEllipse(in: CGRect(x: e.c.x - r * 0.4 * glintSide - g, y: e.c.y + r * 0.45 - g, width: g * 2, height: g * 2))
+                lids()
                 continue
             }
             if look.eyes == .button {
@@ -2901,6 +2943,7 @@ enum SpiderRenderer {
                 ctx.move(to: CGPoint(x: e.c.x - 0.28 * r, y: e.c.y + 0.28 * r)); ctx.addLine(to: CGPoint(x: e.c.x + 0.28 * r, y: e.c.y - 0.28 * r))
                 ctx.move(to: CGPoint(x: e.c.x + 0.28 * r, y: e.c.y + 0.28 * r)); ctx.addLine(to: CGPoint(x: e.c.x - 0.28 * r, y: e.c.y - 0.28 * r))
                 ctx.strokePath()
+                lids()
                 continue
             }
 
@@ -2927,40 +2970,7 @@ enum SpiderRenderer {
                 }
             }
 
-            // Lid comes down from above. (A wink shuts one of each pair.)
-            let shut = i % 2 == 1 ? max(blink, clamp(pose.wink, 0, 1)) : blink
-            if shut > 0.01 {
-                ctx.saveGState()
-                ctx.addEllipse(in: rect.insetBy(dx: -0.7, dy: -0.7))
-                ctx.clip()
-                let top = e.c.y + ry + 1.2
-                let coverH = (ry * 2 + 2.4) * shut
-                ctx.setFillColor(pal.paint?.colour(at: e.c).cg ?? pal.headFill)
-                ctx.fill(CGRect(x: e.c.x - r - 1.5, y: top - coverH,
-                                width: r * 2 + 3, height: coverH))
-                ctx.setStrokeColor(pal.outline.copy(alpha: 0.55)!)
-                ctx.setLineWidth(1.0)
-                ctx.beginPath()
-                ctx.move(to: CGPoint(x: e.c.x - r - 1, y: top - coverH))
-                ctx.addLine(to: CGPoint(x: e.c.x + r + 1, y: top - coverH))
-                ctx.strokePath()
-                ctx.restoreGState()
-            }
-            // Shut tight — asleep, or the bottom of a blink — the eye is
-            // still there, closed: the lid's lashes in a soft downward curve
-            // across it, not just head where the eye was.
-            let closed = smoothstep(clamp((shut - 0.6) / 0.35, 0, 1))
-            if closed > 0.01 {
-                let y = e.c.y - ry * 0.2
-                let w = r * 0.92
-                ctx.setStrokeColor(pal.eyeDark.copy(alpha: closed)!)
-                ctx.setLineWidth(e.big ? 1.9 : 1.3)
-                ctx.setLineCap(.round)
-                ctx.beginPath()
-                ctx.move(to: CGPoint(x: e.c.x - w, y: y + ry * 0.12))
-                ctx.addQuadCurve(to: CGPoint(x: e.c.x + w, y: y + ry * 0.12), control: CGPoint(x: e.c.x, y: y - ry * 0.5))
-                ctx.strokePath()
-            }
+            lids()
         }
 
         drawBrows(look, eyes: eyeSpots, profile: f, pal: pal, in: ctx)
@@ -4344,7 +4354,22 @@ enum SpiderRenderer {
             // Word-wrap by hand: greedy lines up to maxW, at most four (six).
             var lines: [String] = []
             var cur = ""
-            for word in str.split(separator: " ").map(String.init) {
+            func width(_ t: String) -> CGFloat {
+                CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: t, attributes: attrs)), nil, nil, nil))
+            }
+            var words: [String] = []
+            for w in str.components(separatedBy: .whitespacesAndNewlines) where !w.isEmpty {
+                // A word wider than a line is cut into pieces that fit.
+                var rest = Substring(w)
+                while width(String(rest)) > maxW, rest.count > 1 {
+                    var n = rest.count - 1
+                    while n > 1, width(String(rest.prefix(n))) > maxW { n -= 1 }
+                    words.append(String(rest.prefix(n)))
+                    rest = rest.dropFirst(n)
+                }
+                words.append(String(rest))
+            }
+            for word in words {
                 let trial = cur.isEmpty ? word : cur + " " + word
                 let w = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: trial, attributes: attrs)), nil, nil, nil)
                 if w > Double(maxW), !cur.isEmpty { lines.append(cur); cur = word } else { cur = trial }

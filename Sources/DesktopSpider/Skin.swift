@@ -55,7 +55,7 @@ struct Paint {
         switch dir {
         case .along: return (26 - p.x) / 58
         case .down: return (18 - p.y) / 40
-        case .diagonal: return ((26 - p.x) / 58 + (18 - p.y) / 40) / 2
+        case .diagonal: return ((26 - p.x) * 58 + (18 - p.y) * 40) / (58 * 58 + 40 * 40)   // as drawn
         case .radial: return min((p - V2(-3, -2)).length / 30, 1)
         }
     }

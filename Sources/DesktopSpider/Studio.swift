@@ -465,6 +465,17 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         build()
     }
 
+    /// The spider was changed from outside the Studio (the Energy control in
+    /// Settings, a reset): the Studio takes it up, so its next change carries
+    /// that on rather than putting back the copy it had.
+    func adopt(_ d: SpiderDesign) {
+        guard d != design else { return }
+        design = d
+        throwaway = false
+        preview.spider.apply(design: design)
+        syncControls()
+    }
+
     /// `frame`: open exactly there (taking over from the welcome window)
     /// rather than in the middle of the screen.
     func show(in frame: NSRect? = nil) {
@@ -475,6 +486,11 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         window.makeKeyAndOrderFront(nil)
         preview.start()
         onVisibility?(CGWindowID(window.windowNumber), true)
+    }
+
+    /// Back from System Settings: Apple Intelligence may have changed.
+    func windowDidBecomeKey(_ notification: Notification) {
+        if mannerField != nil { syncThoughts() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -587,11 +603,11 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         saveButton.controlSize = .small
         saveButton.keyEquivalent = "s"
         saveButton.keyEquivalentModifierMask = .command
-        saveButton.toolTip = "Keep it in My Spiders just as it is now (⌘S)"
+        saveButton.toolTip = "Save to My Spiders (⌘S)"
         revertButton = NSButton(title: "Revert", target: self, action: #selector(revertSpider))
         revertButton.bezelStyle = .rounded
         revertButton.controlSize = .small
-        revertButton.toolTip = "Put it back as it was when you last saved it"
+        revertButton.toolTip = "Go back to how it was when you last saved"
         keptRow.addArrangedSubview(keptLabel)
         keptRow.addArrangedSubview(saveButton)
         keptRow.addArrangedSubview(revertButton)
@@ -614,7 +630,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         poseRow.addArrangedSubview(poses)
         left.addArrangedSubview(poseRow)
 
-        let hint = NSTextField(wrappingLabelWithString: "Click, drag and throw it in the box. Everything you change here happens on your desktop straight away; save to keep it in My Spiders.")
+        let hint = NSTextField(wrappingLabelWithString: "Click, drag or throw it in the box. Changes show on your desktop right away.")
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         hint.translatesAutoresizingMaskIntoConstraints = false
@@ -919,12 +935,11 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
 
     /// The sliders for a part shaped by hand, shown only while that part is
     /// set to Custom; the grid's Custom cell shows what they make.
-    private func tuneBox(_ intro: String, shown: @escaping () -> Bool, _ rows: [NSView]) -> NSView {
+    private func tuneBox(shown: @escaping () -> Bool, _ rows: [NSView]) -> NSView {
         let box = NSStackView()
         box.orientation = .vertical
         box.alignment = .leading
         box.spacing = 6
-        box.addArrangedSubview(note(intro))
         for r in rows { box.addArrangedSubview(r) }
         syncers.append { [weak box] in box?.isHidden = !shown() }
         return box
@@ -938,8 +953,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         col.addArrangedSubview(partGrid(BodyShape.self, label: { $0.label },
                                         get: { self.design.look.body }, set: { self.design.look.body = $0 },
                                         preview: { var l = self.design.look; l.body = $0; return l }))
-        col.addArrangedSubview(tuneBox("Shape it yourself: how wide and how tall the abdomen is, and how big the head.",
-                                       shown: { self.design.look.body == .custom }, [
+        col.addArrangedSubview(tuneBox(shown: { self.design.look.body == .custom }, [
             tuneSlider("Abdomen width", low: "Narrow", high: "Wide", range: BodyTune.widthRange,
                        get: { self.design.look.bodyTune.width }, set: { self.design.look.bodyTune.width = $0 }),
             tuneSlider("Abdomen height", low: "Flat", high: "Tall", range: BodyTune.heightRange,
@@ -986,12 +1000,10 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         col.addArrangedSubview(header("Eyes"))
         col.addArrangedSubview(checkbox("Draw the face in front of the front legs",
                                         get: { self.design.look.faceOverLegs }, set: { self.design.look.faceOverLegs = $0 }))
-        col.addArrangedSubview(note("The leg that reaches ahead crosses the face. Ticked, the eyes show over it; unticked, the leg passes in front of them. The far legs are always behind."))
         col.addArrangedSubview(partGrid(EyeStyle.self, front: true, closeUp: true, label: { $0.label },
                                         get: { self.design.look.eyes }, set: { self.design.look.eyes = $0 },
                                         preview: { var l = self.design.look; l.eyes = $0; return l }))
-        col.addArrangedSubview(tuneBox("Shape the eyes yourself: how big, how tall, how far apart, and how heavy the lids.",
-                                       shown: { self.design.look.eyes == .custom }, [
+        col.addArrangedSubview(tuneBox(shown: { self.design.look.eyes == .custom }, [
             tuneSlider("Size", low: "Beady", high: "Huge", range: EyeTune.sizeRange,
                        get: { self.design.look.eyeTune.size }, set: { self.design.look.eyeTune.size = $0 }),
             tuneSlider("Shape", low: "Wide", high: "Tall", range: EyeTune.heightRange,
@@ -1018,8 +1030,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         col.addArrangedSubview(partGrid(LegStyle.self, label: { $0.label },
                                         get: { self.design.look.legs }, set: { self.design.look.legs = $0 },
                                         preview: { var l = self.design.look; l.legs = $0; return l }))
-        col.addArrangedSubview(tuneBox("Shape the legs yourself: how thick they are, how far they reach, and how high the knees stand.",
-                                       shown: { self.design.look.legs == .custom }, [
+        col.addArrangedSubview(tuneBox(shown: { self.design.look.legs == .custom }, [
             tuneSlider("Thickness", low: "Spindly", high: "Chunky", range: LegTune.widthRange,
                        get: { self.design.look.legTune.width }, set: { self.design.look.legTune.width = $0 }),
             tuneSlider("Reach", low: "Stubby", high: "Long", range: LegTune.reachRange,
@@ -1047,7 +1058,6 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
                                         preview: { var l = self.design.look; l.skin = .gradient; l.gradient = $0; return l }))
 
         col.addArrangedSubview(header("Living coats"))
-        col.addArrangedSubview(note("These move. Colours slide, pulse and shift while it goes about its day; Camouflage takes on the colour of whatever is behind it."))
         col.addArrangedSubview(partGrid(LivingCoat.self, columns: 5, label: { $0.label },
                                         get: { self.design.look.living },
                                         set: { self.design.look.skin = .living; self.design.look.living = $0 },
@@ -1057,22 +1067,21 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         camoRow.orientation = .horizontal
         camoRow.spacing = 8
         camoRow.alignment = .centerY
-        let camoNote = note("Camouflage matches the wallpaper and window colours it can work out on its own. To match exactly what is on screen behind it, let it see the screen.", width: 330)
+        let camoNote = note("Camouflage roughly matches your wallpaper and window colours. With Screen Recording on, it matches exactly what's behind it.", width: 330)
         camoRow.addArrangedSubview(camoNote)
-        let camoButton = NSButton(title: "Let it see the screen…", target: self, action: #selector(requestScreenAccess))
+        let camoButton = NSButton(title: "Allow Screen Recording…", target: self, action: #selector(requestScreenAccess))
         camoButton.bezelStyle = .rounded
         camoRow.addArrangedSubview(camoButton)
         syncers.append { [weak camoButton, weak camoNote] in
             let ok = CGPreflightScreenCaptureAccess()
             camoButton?.isHidden = ok
             camoNote?.stringValue = ok
-                ? "Camouflage can see the screen, so it matches exactly what is behind it."
-                : "Camouflage matches the wallpaper and window colours it can work out on its own. To match exactly what is on screen behind it, let it see the screen."
+                ? "Camouflage can see the screen, so it matches exactly what's behind it."
+                : "Camouflage roughly matches your wallpaper and window colours. With Screen Recording on, it matches exactly what's behind it."
         }
         col.addArrangedSubview(camoRow)
 
         col.addArrangedSubview(header("Your own colours"))
-        col.addArrangedSubview(note("Pick a body colour and a leg colour. Choosing either puts them on."))
         let customRow = NSStackView()
         customRow.orientation = .horizontal
         customRow.spacing = 14
@@ -1097,7 +1106,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         col.addArrangedSubview(customRow)
 
         col.addArrangedSubview(header("Your own gradient"))
-        col.addArrangedSubview(note("Two or three colours blended across it, whichever way you like. Shimmer makes it drift slowly back and forth."))
+        col.addArrangedSubview(note("Shimmer makes the colours drift slowly back and forth."))
         let gradRow = NSStackView()
         gradRow.orientation = .horizontal
         gradRow.spacing = 14
@@ -1167,9 +1176,9 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
                                         preview: { var l = self.design.look; l.pattern = $0; return l }))
         col.addArrangedSubview(checkbox("Camouflage markings", get: { self.design.look.camoMarkings },
                                         set: { self.design.look.camoMarkings = $0 }))
-        col.addArrangedSubview(note("With the Camouflage coat, the markings take on the colour of whatever is behind it too — just a shade darker than the coat — instead of the accent colour."))
+        col.addArrangedSubview(note("Only with the Camouflage coat: the markings blend in too, a shade darker than the coat."))
         col.addArrangedSubview(header("Accent colour"))
-        col.addArrangedSubview(note("The colour of the markings, and of leg bands, socks, hats, scarves and the rest."))
+        col.addArrangedSubview(note("Used for the markings, hats, extras, leg bands, socks and boots."))
         let accents = Array(Accent.allCases)
         let grid = OptionGrid(count: accents.count, columns: 5, cellSize: CGSize(width: 96, height: 80))
         for (i, a) in accents.enumerated() {
@@ -1240,12 +1249,6 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         presetPopup.action = #selector(presetPicked(_:))
         row.addArrangedSubview(presetPopup)
         col.addArrangedSubview(row)
-        let note = NSTextField(wrappingLabelWithString: "These weigh what it chooses to do. A shy spider still waves sometimes; a lazy one still leaps.")
-        note.font = .systemFont(ofSize: 11)
-        note.textColor = .secondaryLabelColor
-        note.translatesAutoresizingMaskIntoConstraints = false
-        note.widthAnchor.constraint(equalToConstant: 470).isActive = true
-        col.addArrangedSubview(note)
         col.addArrangedSubview(slider("Energy", low: "Sleepy", high: "Hyper",
                                       get: { self.design.personality.energy }, set: { self.design.personality.energy = $0 }))
         col.addArrangedSubview(slider("Curiosity", low: "Aloof", high: "Nosy",
@@ -1281,7 +1284,6 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     private var voiceStatusIcon: NSImageView!
     private var voiceStatusLabel: NSTextField!
     private var voiceSettingsButton: NSButton!
-    private var picturesNote: NSView!
     private var wordsSection: NSView!
     private var packsHeader: NSTextField!
     private var packsSection: NSView!
@@ -1312,7 +1314,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         icon.widthAnchor.constraint(equalToConstant: 30).isActive = true
         let title = NSTextField(labelWithString: "Apple Intelligence")
         title.font = .systemFont(ofSize: 13, weight: .semibold)
-        let detail = NSTextField(wrappingLabelWithString: "Lets it think in its own words, and talk with you: right-click it, or click its thought bubble.")
+        let detail = NSTextField(wrappingLabelWithString: "Lets it think in its own words. To talk with it, right-click it or click its thought bubble.")
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
         detail.preferredMaxLayoutWidth = 320
@@ -1364,15 +1366,14 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         // Off: pictures or phrases, as cards with a bubble in each.
         let voiceTop = column()
         voiceTop.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 0, right: 0)
-        voiceTop.addArrangedSubview(header("How it thinks"))
-        voiceTop.addArrangedSubview(note("Now and then a thought bubble comes up over its head. Choose what goes in it."))
+        voiceTop.addArrangedSubview(header("What goes in its thought bubbles"))
         voiceHeader = voiceTop
         col.addArrangedSubview(voiceTop)
         let cards = NSStackView()
         cards.orientation = .horizontal
         cards.spacing = 10
         let samples: [ThoughtVoice: (Thought, String)] = [
-            .pictures: (.heart, "Little drawings: a heart, the rain, a bug it fancies."),
+            .pictures: (.heart, "Little drawings, like a heart or a bug."),
             .phrases: (.text("hello there"), "Lines from the packs below, and your own."),
         ]
         for v in ThoughtVoice.allCases {
@@ -1395,9 +1396,6 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
                                       get: { self.design.habits.muse }, set: { self.design.habits.muse = $0 },
                                       play: ("Have a thought in the preview", { [weak self] in self?.preview.spider.thinkSomething(always: true) })))
 
-        // Pictures: nothing more to set.
-        picturesNote = note("It thinks in pictures only: a heart for you, a cricket when it's hungry, the weather, home. Nothing to set up.")
-        col.addArrangedSubview(picturesNote)
 
         // Its own words: how it talks, and a word with it.
         let talk = column()
@@ -1439,7 +1437,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         talkRow.addArrangedSubview(talkField)
         talkRow.addArrangedSubview(talkButton)
         talk.addArrangedSubview(talkRow)
-        talk.addArrangedSubview(note("It answers in its bubble in the preview. On your desktop, right-click it or click its thought bubble to talk with it there."))
+        talk.addArrangedSubview(note("It answers in the preview."))
         wordsSection = talk
         col.addArrangedSubview(talk)
 
@@ -1540,24 +1538,22 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         let live = ai && status == .ready
         voiceHeader.isHidden = live
         voiceCardRow.isHidden = live
-        picturesNote.isHidden = live || v != .pictures
         wordsSection.isHidden = !ai
         let lines = ai || v == .phrases
         for view in [packsHeader, packsSection, linesHeader, linesNote, linesSection] as [NSView?] { view?.isHidden = !lines }
         packsHeader.stringValue = ai ? "What it likes to talk about" : "What it says"
         for (pack, label) in packNotes {
             label.stringValue = ai
-                ? (pack.keepsItsWords ? "Quotes real verses, word for word, now and then" : pack.topic.prefix(1).uppercased() + pack.topic.dropFirst())
+                ? pack.shownNote
                 : "e.g. " + (pack.phrases.first ?? "")
         }
         for (pack, box) in packBoxes { box.state = design.packs.contains(pack) ? .on : .off }
         linesHeader.stringValue = ai ? "Lines it might say, word for word" : "Your own lines"
         linesNote.stringValue = ai
-            ? "Now and then it says one of these just as you wrote it, and they give it a feel for how it talks. One per line."
-            : "Lines of your own for it to think, one per line."
+            ? "They also shape how it talks. One per line."
+            : "One per line."
         if mannerField.currentEditor() == nil, mannerField.stringValue != design.manner { mannerField.stringValue = design.manner }
-        let manner = design.manner.lowercased()
-        for chip in mannerChips { chip.state = manner.contains(chip.title.lowercased()) ? .on : .off }
+        syncMannerChips()
     }
 
     @objc private func intelligenceToggled(_ sw: NSSwitch) {
@@ -1569,6 +1565,13 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     @objc private func packToggled(_ box: NSButton) {
         design.packs = ThoughtPack.allCases.filter { packBoxes[$0]?.state == .on }
         changed()
+    }
+
+    /// A chip is on only when its word is a whole comma-separated part, the
+    /// same rule the tap uses to turn it off.
+    private func syncMannerChips() {
+        let parts = design.manner.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        for chip in mannerChips { chip.state = parts.contains(chip.title.lowercased()) ? .on : .off }
     }
 
     @objc private func mannerChipTapped(_ chip: NSButton) {
@@ -1619,13 +1622,13 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         legRow.addArrangedSubview(header("Leg motion"))
         legMotionPopup = NSPopUpButton()
         legMotionPopup.addItems(withTitles: LegMotion.allCases.map(\.label))
-        legMotionPopup.toolTip = "Classic: the walk it has always had. Natural: every leg keeps its true length, steps ripple from the back legs to the front, and it walks a leg at a time when it goes slowly. Refined: the classic walk with every leg kept at its true length, round corners too, its feet put down where its body is going, and its body riding its legs."
+        legMotionPopup.toolTip = "Classic: the original walk. Natural: legs keep their true length and step in a wave from back to front. Refined: the classic walk with true-length legs."
         legMotionPopup.target = self
         legMotionPopup.action = #selector(legMotionPicked(_:))
         legRow.addArrangedSubview(legMotionPopup)
         col.addArrangedSubview(legRow)
         let newLegs = checkbox("New leg system", get: { self.design.gait.newLegs }, set: { self.design.gait.newLegs = $0 })
-        newLegs.toolTip = "A spider in three dimensions: every leg is always the same leg — front, front middle, back middle and back on each side — standing where it really would, whichever way the body turns, and drawn from there. Feet stay planted until they lift to step, quick little steps that keep up with the body. (Leg motion, above, is the old system's.)"
+        newLegs.toolTip = "Legs move in 3D and stay planted until they step. Leg motion, above, only applies when this is off."
         col.addArrangedSubview(newLegs)
         col.addArrangedSubview(slider("Pace", low: "Ambling", high: "Brisk",
                                       get: { self.design.gait.pace }, set: { self.design.gait.pace = $0 }))
@@ -1643,7 +1646,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
 
     private func buildHabitsTab() -> NSView {
         let col = column()
-        let note = NSTextField(wrappingLabelWithString: "How often it gets up to each thing on its own. All the way down, it never does; in the middle, as often as it usually would; all the way up, every chance it gets.")
+        let note = NSTextField(wrappingLabelWithString: "How often it does each thing on its own. The middle setting is its usual amount.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
@@ -1659,7 +1662,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
                 col.addArrangedSubview(slider(title, low: "Never", high: "All the time",
                                               get: { self.design.habits[keyPath: key] },
                                               set: { self.design.habits[keyPath: key] = $0 },
-                                              play: (onDesktop ? "Show me — the spider on your desktop does this one, since a hammock needs a real corner of the screen"
+                                              play: (onDesktop ? "Show me on the desktop"
                                                                : "Show me in the preview",
                                                      { [weak self] in
                                                          guard let self else { return }
@@ -1791,8 +1794,7 @@ final class StudioController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
             preview.spider.apply(design: design)
             onChange?(design)
             refreshKept()
-            let manner = design.manner.lowercased()
-            for chip in mannerChips { chip.state = manner.contains(chip.title.lowercased()) ? .on : .off }
+            syncMannerChips()
             return
         }
         guard let f = obj.object as? NSTextField, f === nameField else { return }
@@ -1812,7 +1814,7 @@ extension StudioController {
     fileprivate func buildSpidersTab() -> NSView {
         let col = column()
         col.addArrangedSubview(header("My Spiders"))
-        col.addArrangedSubview(note("Spiders you've kept. Click one to bring it out onto your desktop. Changes in the Studio go to the spider that's out, and only reach its card here when you press Save. Right-click a spider to copy or delete it."))
+        col.addArrangedSubview(note("Click a spider to bring it out onto your desktop. Right-click one to copy or delete it."))
         shelf = NSStackView()
         shelf.orientation = .vertical
         shelf.alignment = .leading
@@ -1822,7 +1824,7 @@ extension StudioController {
         buttons.spacing = 8
         let asNew = NSButton(title: "Save as a New Spider", target: self, action: #selector(saveSpiderAsNew))
         asNew.bezelStyle = .rounded
-        asNew.toolTip = "Keep the spider that's out as another one, leaving any saved spider it came from as it was"
+        asNew.toolTip = "Save a copy and leave the original as it was"
         buttons.addArrangedSubview(asNew)
         col.addArrangedSubview(buttons)
         rebuildShelf()
@@ -1835,7 +1837,7 @@ extension StudioController {
         for v in shelf.arrangedSubviews { shelf.removeArrangedSubview(v); v.removeFromSuperview() }
         let all = SpiderLibrary.all()
         guard !all.isEmpty else {
-            shelf.addArrangedSubview(note("Nothing saved yet. Press Save to keep the spider that's out."))
+            shelf.addArrangedSubview(note("No spiders saved yet. Press Save to keep this one."))
             return
         }
         let grid = OptionGrid(count: all.count, columns: 4, cellSize: CGSize(width: 120, height: 132))
@@ -1873,7 +1875,7 @@ extension StudioController {
         guard keptLabel != nil else { return }
         if let cur = SpiderLibrary.current {
             let same = cur.matches(design)
-            keptLabel.stringValue = same ? "✓ Saved in My Spiders" : "Changed since you saved it"
+            keptLabel.stringValue = same ? "✓ Saved in My Spiders" : "Unsaved changes"
             saveButton.isEnabled = !same
             revertButton.isHidden = same
         } else {
@@ -1899,7 +1901,7 @@ extension StudioController {
         alert.messageText = cur != nil ? "Save the changes to \(name) before \(doing)?" : "Save \(name) before \(doing)?"
         alert.informativeText = cur != nil
             ? "If you don't, \(cur!.name) stays in My Spiders as you last saved it."
-            : "\(name.prefix(1).uppercased() + name.dropFirst()) isn't in My Spiders, so it would be gone."
+            : "If you don't, it will be lost."
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Don't Save")
         alert.addButton(withTitle: "Cancel")

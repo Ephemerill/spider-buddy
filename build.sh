@@ -60,6 +60,14 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The browser extension (Extension/), for Your Mac ▸ Climb Web Pages to hand out.
 ditto Extension "$APP/Contents/Resources/Extension"
 
+# Only the signed release build (or one named for release) looks for updates
+# by itself; a stale testing build must not update itself into the release.
+if [ -n "${SIGN_IDENTITY:-}" ] || [ "$APP_NAME" = "Spider Buddy" ]; then
+  AUTO_CHECKS=true
+else
+  AUTO_CHECKS=false
+fi
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -82,10 +90,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
   <key>SURequireSignedFeed</key><true/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>
-  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUEnableAutomaticChecks</key><$AUTO_CHECKS/>
   <key>SUScheduledCheckInterval</key><integer>86400</integer>
   <key>SpiderReportEndpoint</key><string>$REPORT_URL</string>
-  <key>NSAudioCaptureUsageDescription</key><string>Your spider listens for the beat of whatever music is playing, so it can dance along. Nothing is recorded or kept.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Your spider listens for the beat of music playing on your Mac so it can dance along. Nothing is recorded or kept.</string>
 </dict>
 </plist>
 PLIST
@@ -107,8 +115,10 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --verify --deep --strict "$APP"
 else
   echo "==> Signing (ad-hoc)"
-  codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1 || \
-    echo "    (ad-hoc signing skipped)"
+  if ! codesign --force --sign - --timestamp=none "$APP"; then
+    echo "    ad-hoc signing failed" >&2
+    exit 1
+  fi
 fi
 
 echo "==> Done: $(pwd)/$APP"

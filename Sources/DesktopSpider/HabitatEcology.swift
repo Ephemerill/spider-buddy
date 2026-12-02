@@ -476,7 +476,7 @@ final class HabitatEcology {
             let s = spots[i]
             if site.thing != 0, s.owner == site.thing {
                 site.on.append(i)
-            } else if s.owner != site.thing, around.contains(s.point.point), s.point.y < r.minY + max(r.height * 0.5, 40) {
+            } else if site.thing == 0 || s.owner != site.thing, around.contains(s.point.point), s.point.y < r.minY + max(r.height * 0.5, 40) {
                 site.by.append(i)
             }
         }
@@ -674,7 +674,7 @@ final class HabitatEcology {
         let r = Remains(id: nextID, kind: kind, p: p, angle: angle, life: randRange(240, 420))
         nextID += 1
         remains.append(r)
-        if remains.count > 6 { remains.removeFirst() }
+        if remains.count > 6 { removeRemains(remains[0].id) }
         addRemainsSite(r)
         remainsVersion += 1
     }

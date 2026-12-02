@@ -22,7 +22,7 @@ final class HabitatOverviewView: NSView {
     private let spiderRing = CAShapeLayer()
     private let spiderDot = CALayer()
     private var preyDots: [CALayer] = []
-    private let heading = NSTextField(labelWithString: "Overview")
+    private let heading = NSTextField(labelWithString: "Map")
     private let hint = NSTextField(labelWithString: "")
     private let doneButton = HabitatButton(title: "Back to the Tank", symbol: "arrow.down.right.and.arrow.up.left")
 
@@ -95,7 +95,7 @@ final class HabitatOverviewView: NSView {
         doneButton.translatesAutoresizingMaskIntoConstraints = true
         doneButton.target = self
         doneButton.action = #selector(close)
-        doneButton.toolTip = "Back to looking into the tank, life size (Esc)"
+        doneButton.toolTip = "Keyboard shortcut: Esc"
         for v in [heading, hint, doneButton] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -155,8 +155,8 @@ final class HabitatOverviewView: NSView {
         heading.sizeToFit()
         heading.setFrameOrigin(CGPoint(x: side, y: bounds.height - 34))
         hint.stringValue = scene.editing
-            ? "Drag anything to move it anywhere in the tank · click a spot to go there"
-            : "Click anywhere to look there · drag the frame to look round"
+            ? "Drag things to move them · click a spot to go there"
+            : "Click a spot to go there · drag the frame to look around"
         hint.frame = CGRect(x: side, y: 10, width: bounds.width - side * 2, height: 18)
         let bw = doneButton.intrinsicContentSize.width
         doneButton.frame = CGRect(x: bounds.width - side - bw, y: bounds.height - 40, width: bw, height: 30)

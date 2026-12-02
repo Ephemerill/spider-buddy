@@ -44,6 +44,7 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// the weather (to take it away again).
     private var shownKind: WeatherKind?
     private var weatherNotice: String?
+    private var weatherNoticeCount = 0
     private var weatherCheckedAt: CFTimeInterval = 0
 
     /// The user asked for it to come out (the Let Out button, or the
@@ -58,8 +59,13 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     var onToggleTankWildlife: (() -> Void)?
 
     private(set) var decorating = false
-    private var undoStack: [Habitat] = []
-    private var redoStack: [Habitat] = []
+    /// Each step back (and forward): the tank as it was, and which of My
+    /// Habitats it was then (so Save goes to the right one after an undo).
+    private var undoStack: [(habitat: Habitat, saveID: String?)] = []
+    private var redoStack: [(habitat: Habitat, saveID: String?)] = []
+    /// Which of My Habitats the tank was before an edit that changes both
+    /// it and the tank (a layout put in, Surprise Me, Empty the Tank).
+    private var saveIDBeforeEdit: String??
     private var name: String
 
     /// The size of the glass, kept from one time to the next.
@@ -137,19 +143,19 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         decorateButton.target = self
         decorateButton.action = #selector(toggleDecorate)
-        decorateButton.toolTip = "Change the scenery, add things, and save your habitats"
+        decorateButton.toolTip = "Add things, change the scenery and save habitats"
         feedButton.target = self
         feedButton.action = #selector(showFeedMenu)
-        feedButton.toolTip = "Let something loose in the tank for it to hunt"
+        feedButton.toolTip = "Let something loose for your spider to hunt"
         letOutButton.target = self
         letOutButton.action = #selector(letOut)
-        letOutButton.toolTip = "Close the habitat — your spider goes back onto your desktop"
+        letOutButton.toolTip = "Close the habitat and put your spider back on the desktop"
         mapButton.target = self
         mapButton.action = #selector(toggleOverview)
-        mapButton.toolTip = "See the whole tank at once — click anywhere on it to go there"
+        mapButton.toolTip = "See the whole tank. Click a spot to go there."
         weatherButton.target = self
         weatherButton.action = #selector(showWeatherPanel)
-        weatherButton.toolTip = "Rain, snow, wind, sun and more — change the weather in the tank"
+        weatherButton.toolTip = "Change the weather in the tank"
         helpButton.target = self
         helpButton.action = #selector(showTour)
         helpButton.toolTip = "Show me round"
@@ -362,6 +368,8 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     @objc func toggleDecorate() {
         decorating.toggle()
+        // The sidebar takes room: keep the glass small enough for it.
+        glass = fitted(glass)
         decorateButton.isOn = decorating
         decorateButton.set(title: decorating ? "Done" : "Decorate", symbol: decorating ? "checkmark" : "paintbrush.pointed")
         scene.editing = decorating
@@ -370,8 +378,9 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // The window grows to the right for the panel (or to the left if
         // there is no room), and the tank stays exactly where it is.
         var f = window.frame
-        let dw = decorating ? HabitatController.sidebarWidth : -HabitatController.sidebarWidth
-        f.size.width += dw
+        // (From the glass, not the frame: a second toggle mid-animation
+        // would read a half-grown width.)
+        f.size.width = size(forGlass: glass).width
         if decorating, let vis = window.screen?.visibleFrame, f.maxX > vis.maxX {
             f.origin.x = max(vis.minX, vis.maxX - f.width)
         }
@@ -440,7 +449,7 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     @objc private func showFeedMenu() {
         let menu = NSMenu()
         for kind in PreyKind.allCases {
-            let item = NSMenuItem(title: "A \(kind.label)", action: #selector(feed(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: kind.label, action: #selector(feed(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = kind.rawValue
             item.isEnabled = canFeed()
@@ -448,7 +457,7 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         if !canFeed() {
             menu.addItem(.separator())
-            let full = NSMenuItem(title: "That’s plenty loose for now", action: nil, keyEquivalent: "")
+            let full = NSMenuItem(title: "Enough on the loose for now", action: nil, keyEquivalent: "")
             full.isEnabled = false
             menu.addItem(full)
         }
@@ -456,7 +465,7 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let wild = NSMenuItem(title: "Creatures Find Their Own Way In", action: #selector(toggleTankWildlife), keyEquivalent: "")
         wild.target = self
         wild.state = tankWildlife() ? .on : .off
-        wild.toolTip = "Now and then something comes into the tank on its own — what, and where, depends on what’s in there: flies to flowers, beetles under bark, worms in damp litter, moths to a light after dark"
+        wild.toolTip = "Now and then a creature wanders in by itself. What comes depends on what’s in the tank (flowers bring flies)."
         menu.addItem(wild)
         menu.autoenablesItems = false
         let below = feedButton.isFlipped ? feedButton.bounds.height + 4 : -4
@@ -494,7 +503,8 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     private func edited(from before: Habitat, to after: Habitat) {
-        undoStack.append(before)
+        undoStack.append((before, saveIDBeforeEdit ?? currentSaveID))
+        saveIDBeforeEdit = nil
         if undoStack.count > 60 { undoStack.removeFirst() }
         redoStack = []
         after.save()
@@ -502,17 +512,19 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     func undo() {
-        guard let prev = undoStack.popLast() else { NSSound.beep(); return }
-        redoStack.append(scene.habitat)
+        guard let (prev, id) = undoStack.popLast() else { NSSound.beep(); return }
+        redoStack.append((scene.habitat, currentSaveID))
         scene.setHabitat(prev, fade: prev.biome != scene.habitat.biome)
+        currentSaveID = id
         prev.save()
         decorPanel?.refresh()
     }
 
     func redo() {
-        guard let next = redoStack.popLast() else { NSSound.beep(); return }
-        undoStack.append(scene.habitat)
+        guard let (next, id) = redoStack.popLast() else { NSSound.beep(); return }
+        undoStack.append((scene.habitat, currentSaveID))
         scene.setHabitat(next, fade: next.biome != scene.habitat.biome)
+        currentSaveID = id
         next.save()
         decorPanel?.refresh()
     }
@@ -528,21 +540,27 @@ final class HabitatController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     func loadPreset(_ p: Habitat.Preset) {
-        currentSaveID = nil
-        scene.replace(with: Habitat.preset(p, world: scene.habitat.size), fade: true)
+        replaceTank(with: Habitat.preset(p, world: scene.habitat.size), saveID: nil)
     }
 
     func shuffle() {
         // Half the time in the scenery it has, half the time somewhere new.
-        currentSaveID = nil
-        scene.replace(with: Habitat.surprise(world: scene.habitat.size, biome: Bool.random() ? scene.habitat.biome : nil), fade: true)
+        replaceTank(with: Habitat.surprise(world: scene.habitat.size, biome: Bool.random() ? scene.habitat.biome : nil), saveID: nil)
     }
 
     func clearAll() {
         var h = scene.habitat
         h.items = []
-        currentSaveID = nil
+        replaceTank(with: h, saveID: nil)
+    }
+
+    /// The whole tank replaced as one edit, now counted as this one of My
+    /// Habitats (or none): undoing it brings back the tank and which it was.
+    func replaceTank(with h: Habitat, saveID: String?) {
+        saveIDBeforeEdit = .some(currentSaveID)
+        currentSaveID = saveID
         scene.replace(with: h, fade: true)
+        saveIDBeforeEdit = nil
     }
 }
 
@@ -579,15 +597,17 @@ extension HabitatController {
         let first = shownKind == nil
         shownKind = k
         weatherButton.set(title: "Weather", symbol: k.symbol)
-        weatherButton.toolTip = "\(weather.summary()) — click to change the weather"
+        weatherButton.toolTip = "Weather: \(k.label). Click to change it."
         refreshWeatherPanel()
         guard !first else { return }
         let line = k.arriving
         if titleView.status == nil || titleView.status == weatherNotice {
             weatherNotice = line
             setStatus(line)
+            weatherNoticeCount += 1
+            let mine = weatherNoticeCount
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-                guard let self, self.titleView.status == line else { return }
+                guard let self, self.weatherNoticeCount == mine, self.titleView.status == line else { return }
                 self.weatherNotice = nil
                 self.setStatus(nil)
             }
@@ -651,9 +671,9 @@ extension HabitatController {
             return i
         }
         _ = item("Comes and Goes", #selector(weatherModeChosen(_:)), on: s.mode == .changing, tag: 0,
-                 tip: "Weather rolls in now and then and clears again, from what suits the scenery")
+                 tip: "Weather that suits the scenery rolls in now and then")
         _ = item("Like the Weather Outside", #selector(weatherModeChosen(_:)), on: s.mode == .outside, tag: 2,
-                 tip: "The weather where you are, looked up every twenty minutes (roughly, from your internet connection)")
+                 tip: "Checks the weather where you are every 20 minutes. Your rough location comes from your IP address, and the forecast from Open-Meteo.")
         let always = NSMenuItem(title: "Always", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         for (i, k) in WeatherKind.allCases.enumerated() {
@@ -681,11 +701,11 @@ extension HabitatController {
         now.submenu = nowMenu
         menu.addItem(now)
         if s.mode == .changing {
-            _ = item("Something Else", #selector(weatherChangeNow), tip: "What's in clears, and something else comes")
+            _ = item("Something Else", #selector(weatherChangeNow), tip: "Swap the current weather for a different kind")
         }
         _ = item("Clear the Sky", #selector(weatherClear))
         menu.addItem(.separator())
-        _ = item("Weather Settings…", #selector(showWeatherPanel), tip: "Pick what weather comes to this scenery, and how often")
+        _ = item("Weather Settings…", #selector(showWeatherPanel))
     }
 
     @objc private func weatherModeChosen(_ sender: NSMenuItem) {
@@ -742,7 +762,7 @@ extension WeatherKind {
         case .blizzard: return "A blizzard is blowing in"
         case .windy: return "The wind’s picking up"
         case .sandstorm: return "A sandstorm is coming"
-        case .sunshower: return "A sun shower — look for the rainbow"
+        case .sunshower: return "A sun shower: look for the rainbow"
         case .starfall: return "Shooting stars tonight"
         case .aurora: return "The northern lights are out"
         }
@@ -1226,9 +1246,9 @@ final class DecorPanel: NSView {
         tabs.target = self
         tabs.action = #selector(tabChanged)
         tabs.translatesAutoresizingMaskIntoConstraints = false
-        tabs.setToolTip("Plants, rocks, logs, shelters and more to put in the tank", forSegment: 0)
+        tabs.setToolTip("Things to put in the tank", forSegment: 0)
         tabs.setToolTip("The backdrop behind the glass", forSegment: 1)
-        tabs.setToolTip("Save this habitat, go back to one you saved, or start from a ready-made one", forSegment: 2)
+        tabs.setToolTip("Save and open your habitats, or start from a ready-made one", forSegment: 2)
 
         let heading = NSTextField(labelWithString: "Decorate")
         heading.font = .systemFont(ofSize: 15, weight: .bold)
@@ -1310,7 +1330,7 @@ final class DecorPanel: NSView {
             paintLater(t) { HabitatArt.biomeThumbnail(b, size: thumb) }
             return t
         }
-        return page([note("The backdrop behind the glass. Everything in it moves — clouds, leaves, snow, fireflies. What’s in the tank stays where it is.", width: width),
+        return page([note("Changing the scenery keeps everything in the tank where it is.", width: width),
                      grid(biomeTiles, columns: 2, width: width)])
     }
 
@@ -1322,13 +1342,13 @@ final class DecorPanel: NSView {
             let t = TileButton(image: NSImage(size: CGSize(width: 56, height: 56)), title: k.label, subtitle: nil, imageSize: CGSize(width: 56, height: 56), titleSize: 10.5)
             paintLater(t) { HabitatArt.thumbnail(k, side: 56) }
             t.onClick = { [weak self] in self?.controller?.scene.add(k) }
-            t.toolTip = k.definition.note.map { "\(k.label): \($0)" } ?? "Add \(k.label.lowercased())"
+            t.toolTip = k.definition.note.map { "\(k.label): \($0)" } ?? "Add \(k.label)"
             t.translatesAutoresizingMaskIntoConstraints = false
             t.widthAnchor.constraint(equalToConstant: tileW).isActive = true
             addTiles[k] = t
         }
         // Search, and only what belongs in this scenery.
-        searchField.placeholderString = "Search — fern, shelter, water…"
+        searchField.placeholderString = "Search (fern, shelter, water…)"
         searchField.sendsSearchStringImmediately = true
         searchField.target = self
         searchField.action = #selector(searchChanged)
@@ -1337,7 +1357,6 @@ final class DecorPanel: NSView {
         suitsBox.target = self
         suitsBox.action = #selector(suitsChanged)
         suitsBox.font = .systemFont(ofSize: 11.5)
-        suitsBox.toolTip = "Hide what wouldn't be found in the scenery you have chosen"
         // Which part to show: a menu, the natural world first, then what is made by hand.
         shelfMenu.removeAllItems()
         shelfMenu.addItem(withTitle: "Everything")
@@ -1355,7 +1374,7 @@ final class DecorPanel: NSView {
         nothingNote.font = .systemFont(ofSize: 12)
         nothingNote.textColor = NSColor(white: 1, alpha: 0.5)
         nothingNote.isHidden = true
-        var views: [NSView] = [note("Click something to drop it into the tank, then drag it where you want it.", width: width),
+        var views: [NSView] = [note("Click something to add it, then drag it into place.", width: width),
                                searchField, filters, nothingNote]
         addSections = Shelf.allCases.map { shelf in
             let header = sectionLabel(shelf.heading)
@@ -1437,7 +1456,7 @@ final class DecorPanel: NSView {
         let biome = controller?.scene.habitat.biome ?? .forest
         filteredBiome = biome
         suitsBox.title = "Suits \(biome.label)"
-        suitsBox.toolTip = "Only what would be found in the \(biome.label) scenery"
+        suitsBox.toolTip = "Show only what belongs in the \(biome.label) scenery"
         let query = searchField.stringValue
         let suits = suitsBox.state == .on
         var shown = false
@@ -1464,14 +1483,14 @@ final class DecorPanel: NSView {
         savedWidth = width
         saveButton.target = controller
         saveButton.action = #selector(HabitatController.saveHabitatAction)
-        saveButton.toolTip = "Keep a copy of the tank as it is now, to come back to (⌘S)"
+        saveButton.toolTip = "Save the tank as it is now (⌘S)"
         saveNewButton.target = controller
         saveNewButton.action = #selector(HabitatController.saveHabitatAsNewAction)
-        saveNewButton.toolTip = "Keep it as another habitat, leaving the one it came from as it was"
+        saveNewButton.toolTip = "Save as a new habitat and leave the original as it was"
         importButton.target = controller
         importButton.action = #selector(HabitatController.importHabitatAction)
         importButton.iconOnly = true
-        importButton.toolTip = "Bring in a habitat someone shared with you (a .\(HabitatLibrary.fileExtension) file)"
+        importButton.toolTip = "Import a shared habitat (a .\(HabitatLibrary.fileExtension) file)"
         let saveRow = NSStackView(views: [saveButton, saveNewButton, importButton])
         saveRow.spacing = 8
         saveRow.distribution = .fill
@@ -1484,7 +1503,7 @@ final class DecorPanel: NSView {
         savedHost.orientation = .vertical
         savedHost.alignment = .leading
         savedHost.spacing = 8
-        savedEmpty = note("Nothing saved yet. The tank always stays as you leave it — save it here too, and you can try something new and come back to this whenever you like.", width: width)
+        savedEmpty = note("Nothing saved yet. Save the tank here to come back to it after you change things.", width: width)
 
         // Ready-made: each the whole tank, end to end, so a row each.
         let world = controller?.scene.habitat.size ?? HabitatLayout.defaultWorld
@@ -1499,15 +1518,15 @@ final class DecorPanel: NSView {
         let shuffle = HabitatButton(title: "Surprise Me", symbol: "dice")
         shuffle.target = self
         shuffle.action = #selector(shuffleTapped)
-        shuffle.toolTip = "A new tank, laid out at random"
+        shuffle.toolTip = "Replace the tank with a random one (you can undo it)"
         let clear = HabitatButton(title: "Empty the Tank", symbol: "trash")
         clear.destructive = true
         clear.target = self
         clear.action = #selector(clearTapped)
         clear.toolTip = "Take everything out (you can undo it)"
         let p = page([sectionLabel("My Habitats"), saveRow, savedEmpty, savedHost,
-                      sectionLabel("Start Afresh"), PanelKit.row([shuffle, clear], width: width),
-                      note("Or start from a ready-made tank — save yours first if you want to keep it.", width: width),
+                      sectionLabel("Start Over"), PanelKit.row([shuffle, clear], width: width),
+                      note("Or start from a ready-made tank. Save yours first if you want to keep it.", width: width),
                       grid(tiles, columns: 1, width: width)])
         p.setCustomSpacing(20, after: savedHost)
         p.setCustomSpacing(20, after: savedEmpty)
@@ -1540,11 +1559,11 @@ final class DecorPanel: NSView {
         for card in savedCards { card.current = card.saved.id == current?.saved.id }
         if let cur = current, cur.changed {
             saveButton.set(title: "Save Changes", symbol: "square.and.arrow.down")
-            saveButton.toolTip = "Keep the changes in “\(cur.saved.name)” (⌘S)"
+            saveButton.toolTip = "Save the changes to “\(cur.saved.name)” (⌘S)"
             saveNewButton.isHidden = false
         } else {
             saveButton.set(title: current == nil ? "Save This Habitat" : "Saved", symbol: current == nil ? "square.and.arrow.down" : "checkmark")
-            saveButton.toolTip = current == nil ? "Keep a copy of the tank as it is now, to come back to (⌘S)" : "“\(current!.saved.name)” is saved just as it is"
+            saveButton.toolTip = current == nil ? "Save the tank as it is now (⌘S)" : "No changes since you saved “\(current!.saved.name)”"
             saveNewButton.isHidden = current == nil
         }
         saveButton.isEnabled = current?.changed ?? true
@@ -1600,7 +1619,7 @@ final class DecorPanel: NSView {
         flipButton.toolTip = "Mirror it (F)"
         copyButton.target = self
         copyButton.action = #selector(copyTapped)
-        copyButton.toolTip = "Another one just like it (⌘D)"
+        copyButton.toolTip = "Make a copy (⌘D)"
         layerButton.target = self
         layerButton.action = #selector(layerTapped)
         removeButton.destructive = true
@@ -1617,7 +1636,7 @@ final class DecorPanel: NSView {
         supportLine = line
         supportButton.target = self
         supportButton.action = #selector(supportTapped)
-        supportButton.toolTip = "Prop it up from below — or, with a backing wall behind it, fix it to that"
+        supportButton.toolTip = "Prop it up from below, or fix it to a backing wall if there’s one behind it"
         openButton.target = self
         openButton.action = #selector(openTapped)
         openButton.toolTip = "Open or shut it (or double-click it in the tank)"
@@ -1628,8 +1647,8 @@ final class DecorPanel: NSView {
         r1.widthAnchor.constraint(equalToConstant: width - 24).isActive = true
         hint.font = .systemFont(ofSize: 11.5)
         hint.textColor = NSColor(white: 1, alpha: 0.55)
-        hint.stringValue = "Click something in the tank to move it, resize it or take it out."
-        hint.toolTip = "Drag a corner to resize. Pieces click together where they meet (hold ⌥ to place freely). Double-click a door to open it. Drag the bare glass to look round the tank. ⌘Z undoes."
+        hint.stringValue = "Click something in the tank to move, resize or remove it."
+        hint.toolTip = "Drag a corner to resize. Pieces snap together where they meet (hold ⌥ to place freely). Drag empty glass to look round the tank."
         hint.translatesAutoresizingMaskIntoConstraints = false
         hint.widthAnchor.constraint(equalToConstant: width - 24).isActive = true
         for v in [top, supportLine, supportButton, openButton, sizeRow, r1, hint] as [NSView] { inspector.addArrangedSubview(v) }
@@ -1676,12 +1695,24 @@ final class DecorPanel: NSView {
         guard let it = item else { return }
         selName.stringValue = it.kind.label
         let fn = it.kind.functions
-        selKind.stringValue = it.kind.atBack ? (it.kind.climbable ? "Support — at the back; it can climb this" : "Support — at the back")
-            : fn.contains(.retreat) ? "A shelter — it can get right inside"
-            : fn.contains(.cover) && it.kind.climbable ? "Cover — a roof to get under"
-            : !fn.isEmpty ? "For " + HabitatFunction.allCases.filter(fn.contains).map(\.label).joined(separator: " and ")
-            : it.kind.loose != nil ? "Loose — light enough to blow about"
-            : (it.kind.climbable ? "A perch — it can climb this" : "Scenery")
+        selKind.stringValue = it.kind.atBack ? (it.kind.climbable ? "Climbable support at the back" : "Support at the back")
+            : fn.contains(.retreat) ? "Shelter your spider can get inside"
+            : fn.contains(.cover) && it.kind.climbable ? "Cover your spider can get under"
+            : !fn.isEmpty ? "For " + HabitatFunction.allCases.filter(fn.contains).map { f -> String in
+                switch f {
+                case .water: return "drinking"
+                case .feeding: return "feeding"
+                case .basking: return "basking"
+                case .lookout: return "keeping watch"
+                case .silk: return "spinning silk"
+                case .climbing: return "climbing"
+                case .humid: return "humidity"
+                case .cover: return "cover"
+                case .retreat: return "hiding"
+                }
+            }.joined(separator: " and ")
+            : it.kind.loose != nil ? "Loose: light enough to blow about"
+            : (it.kind.climbable ? "Perch your spider can climb" : "Scenery")
         let (text, symbol, floating) = supportText(h, it)
         supportLabel.stringValue = text
         supportLabel.toolTip = text
@@ -1705,8 +1736,8 @@ final class DecorPanel: NSView {
         layerButton.isEnabled = it.kind.canGoInFront
         layerButton.set(title: it.inFront ? "In Front" : "Behind", symbol: it.inFront ? "square.2.layers.3d.top.filled" : "square.2.layers.3d.bottom.filled")
         layerButton.toolTip = it.kind.canGoInFront
-            ? (it.inFront ? "In front of the spider — click to put it behind" : "Behind the spider — click to put it in front, so the spider walks behind it")
-            : "It climbs this, so it always stands behind the spider"
+            ? (it.inFront ? "In front of the spider. Click to put it behind." : "Behind the spider. Click to put it in front.")
+            : "This always stays behind the spider"
     }
 
     @objc private func sizeChanged() {
@@ -1743,7 +1774,7 @@ final class DecorPanel: NSView {
         case .held(let by): return ("Held by \(name(by))", "link", false)
         case .resting(let on): return ("Resting on \(name(on))", "square.stack.3d.down.forward", false)
         case .wedged(let into): return ("Propped against \(name(into))", "arrow.triangle.merge", false)
-        case .floating: return ("Floating — nothing holds it up", "exclamationmark.triangle", true)
+        case .floating: return ("Floating: nothing holds it up","exclamationmark.triangle", true)
         }
     }
 

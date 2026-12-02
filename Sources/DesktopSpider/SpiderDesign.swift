@@ -643,7 +643,7 @@ enum LivingCoat: String, Codable, CaseIterable {
         case .skeleton: return "Nothing but bones: a ribcage, a skull, and bony legs."
         case .zombie: return "Green, rotting and stitched back together."
         case .robot: return "Riveted steel plates, glowing joints and a scanning light."
-        case .legKey: return "Each leg its own colour, to keep track of which is which. Right side front to back: red, orange, yellow, green; left side: blue, cyan, purple, pink."
+        case .legKey: return "Each leg gets its own colour. Right side, front to back: red, orange, yellow, green. Left side: blue, cyan, purple, pink."
         }
     }
 }
@@ -822,6 +822,22 @@ struct Personality: Codable, Equatable {
     static func random() -> Personality {
         Personality(energy: randRange(0.15, 0.95), curiosity: randRange(0.1, 1), bravery: randRange(0.1, 1),
                     playfulness: randRange(0.1, 1), affection: randRange(0.1, 1), laziness: randRange(0, 0.85))
+    }
+}
+
+// A dial that is missing or unreadable keeps its default, so one new or odd
+// key never throws the whole saved design away.
+extension Personality {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var p = Personality()
+        p.energy = (try? c.decode(CGFloat.self, forKey: .energy)) ?? p.energy
+        p.curiosity = (try? c.decode(CGFloat.self, forKey: .curiosity)) ?? p.curiosity
+        p.bravery = (try? c.decode(CGFloat.self, forKey: .bravery)) ?? p.bravery
+        p.playfulness = (try? c.decode(CGFloat.self, forKey: .playfulness)) ?? p.playfulness
+        p.affection = (try? c.decode(CGFloat.self, forKey: .affection)) ?? p.affection
+        p.laziness = (try? c.decode(CGFloat.self, forKey: .laziness)) ?? p.laziness
+        self = p
     }
 }
 
@@ -1137,9 +1153,9 @@ enum VoiceStatus: Equatable {
         switch self {
         case .ready: return "Ready. Everything it writes is made on this Mac and stays here."
         case .turnedOff: return "Turn on Apple Intelligence in System Settings to give it words of its own."
-        case .gettingReady: return "Apple Intelligence is still getting ready on this Mac. Until then it thinks the usual way."
-        case .notThisMac: return "This Mac can't run Apple Intelligence, so it thinks the usual way."
-        case .needsNewerMacOS: return "Words of its own need macOS 26 or later with Apple Intelligence."
+        case .gettingReady: return "Apple Intelligence is still getting ready on this Mac. Until then, it thinks in the pictures or phrases you pick below."
+        case .notThisMac: return "This Mac can't run Apple Intelligence, so it thinks in the pictures or phrases you pick below."
+        case .needsNewerMacOS: return "This needs macOS 26 or later with Apple Intelligence."
         }
     }
 }
@@ -1153,6 +1169,17 @@ extension ThoughtPack {
         case .encouragement: return "gentle encouragement for the person at the computer: breaks, water, being kind to themselves"
         case .spiderFacts: return "true facts about jumping spiders, told about yourself"
         case .bibleVerses: return "your Christian faith, warmly and simply (never quoting or making up Bible verses yourself)"
+        }
+    }
+
+    /// What the Studio shows under the pack while it uses its own words
+    /// (`topic` is worded for the model, so it is not shown).
+    var shownNote: String {
+        switch self {
+        case .chitchat: return "Small talk about its day and what's around it"
+        case .encouragement: return "Gentle nudges: breaks, water, being kind to yourself"
+        case .spiderFacts: return "True facts about jumping spiders, in its own voice"
+        case .bibleVerses: return "Quotes real verses, word for word, now and then"
         }
     }
 
@@ -1199,10 +1226,11 @@ struct SpiderDesign: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Spider"
         look = try c.decodeIfPresent(SpiderLook.self, forKey: .look) ?? SpiderLook()
-        personality = try c.decodeIfPresent(Personality.self, forKey: .personality) ?? Personality()
+        personality = (try? c.decodeIfPresent(Personality.self, forKey: .personality)).flatMap { $0 } ?? Personality()
         gait = try c.decodeIfPresent(Gait.self, forKey: .gait) ?? Gait()
         habits = try c.decodeIfPresent(Habits.self, forKey: .habits) ?? Habits()
-        packs = try c.decodeIfPresent([ThoughtPack].self, forKey: .packs) ?? [.chitchat]
+        // Unknown pack names (from another version) are dropped one by one.
+        packs = (try? c.decodeIfPresent([String].self, forKey: .packs)).flatMap { $0 }.map { $0.compactMap(ThoughtPack.init(rawValue:)) } ?? [.chitchat]
         customPhrases = try c.decodeIfPresent([String].self, forKey: .customPhrases) ?? []
         voice = (try? c.decodeIfPresent(String.self, forKey: .voice)).flatMap { $0.flatMap(ThoughtVoice.init(rawValue:)) } ?? .phrases
         intelligence = try c.decodeIfPresent(Bool.self, forKey: .intelligence) ?? false

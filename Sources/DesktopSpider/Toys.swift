@@ -120,6 +120,8 @@ final class Toy {
     /// On an edge: which, and where along it. The edge is always one it
     /// sits on top of; anything else it only bounces off.
     private(set) var anchor: Anchor?
+    /// Resting on the screen's bottom rim where no floor segment is.
+    private(set) var onRim = false
     /// Speed along its edge while on one (+ toward the segment's end).
     private(set) var roll: CGFloat = 0
     /// How far round it has turned, for drawing.
@@ -166,7 +168,7 @@ final class Toy {
 
     var radius: CGFloat { kind.radius * scale }
     var onSurface: Bool { anchor != nil }
-    var airborne: Bool { anchor == nil && !held }
+    var airborne: Bool { anchor == nil && !held && !onRim }
     /// How fast it is going, whatever it is doing.
     var speed: CGFloat { held ? 0 : (anchor != nil ? abs(roll) : vel.length) }
     /// Hanging from the pointer on its string.
@@ -630,16 +632,21 @@ final class Toy {
     /// box drawn somewhere takes the rest of them away): it never goes off
     /// the edge of the world, and never falls through the bottom of it.
     private func stayInTheWorld(map: SurfaceMap, dt: CGFloat) {
+        onRim = false
         guard !held else { return }
         let f = map.screenFrame(containing: pos)
         let r = radius
-        if pos.x < f.minX + r { pos.x = f.minX + r; if vel.x < 0 { vel.x = -vel.x * kind.restitution }; if roll < 0 { roll = -roll * 0.3 } }
-        if pos.x > f.maxX - r { pos.x = f.maxX - r; if vel.x > 0 { vel.x = -vel.x * kind.restitution }; if roll > 0 { roll = -roll * 0.3 } }
-        if pos.y > f.maxY - r { pos.y = f.maxY - r; if vel.y > 0 { vel.y = -vel.y * kind.restitution } }
+        // Where another display touches, the shared edge is not a wall.
+        func open(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            map.screenFrames.contains { $0 != f && $0.contains(CGPoint(x: x, y: y)) }
+        }
+        if pos.x < f.minX + r, !open(f.minX - 2, pos.y) { pos.x = f.minX + r; if vel.x < 0 { vel.x = -vel.x * kind.restitution }; if roll < 0 { roll = -roll * 0.3 } }
+        if pos.x > f.maxX - r, !open(f.maxX + 2, pos.y) { pos.x = f.maxX - r; if vel.x > 0 { vel.x = -vel.x * kind.restitution }; if roll > 0 { roll = -roll * 0.3 } }
+        if pos.y > f.maxY - r, !open(pos.x, f.maxY + 2) { pos.y = f.maxY - r; if vel.y > 0 { vel.y = -vel.y * kind.restitution } }
         if anchor == nil, pos.y < f.minY + r {
             pos.y = f.minY + r
             if vel.y < 0 { vel.y = -vel.y * kind.restitution }
-            if vel.y < 60 { vel.y = 0 }
+            if vel.y < 60 { vel.y = 0; onRim = true }
             vel.x *= exp(-3 * dt)
         }
     }
@@ -772,7 +779,7 @@ enum ToyRenderer {
             ctx.addQuadCurve(to: tie, control: CGPoint(x: (g.x + tie.x) / 2, y: (g.y + tie.y) / 2 - slack * 0.6))
             ctx.strokePath()
         }
-        if toy.onSurface {
+        if toy.onSurface || toy.onRim {
             // A soft contact shadow.
             ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.13))
             let w = toy.radius * 2.1

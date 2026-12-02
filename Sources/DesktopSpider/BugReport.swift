@@ -26,12 +26,12 @@ enum BugReportError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notSetUp: return "Bug reports aren't set up in this copy of the app, so it couldn't be sent."
-        case .offline: return "It couldn't be sent: you seem to be offline. Check your connection and try again."
-        case .tooBig: return "The attachments were too big to send. Try fewer, or a shorter video."
-        case .rateLimited: return "Lots of reports are coming in just now. Give it a minute and try again."
-        case .unreadable(let name): return "“\(name)” couldn't be read. Was it moved or deleted? Remove it and try again."
-        case .refused(let code, let why): return "It couldn't be sent (\(code)\(why.map { ": \($0)" } ?? "")). Try again in a little while."
+        case .notSetUp: return "Bug reports aren't set up in this copy of the app."
+        case .offline: return "You seem to be offline. Check your connection and try again."
+        case .tooBig: return "The attachments are too big to send. Try fewer files or a shorter video."
+        case .rateLimited: return "Too many reports are coming in right now. Try again in a minute."
+        case .unreadable(let name): return "Couldn't read “\(name)”. Remove it and try again."
+        case .refused(let code, let why): return "The report couldn't be sent (\(code)\(why.map { ": \($0)" } ?? "")). Try again later."
         }
     }
 }
@@ -63,7 +63,15 @@ enum BugReporter {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Spider Buddy"
     }
 
-    static func send(_ report: BugReport) async throws {
+    /// How many messages this report takes.
+    static func messageCount(_ report: BugReport) -> Int { batched(report.attachments).count }
+
+    /// Sends the report's messages from `start` on (the ones before it went
+    /// already, on a try that failed partway), telling `sent` each time one
+    /// goes. Once the first is in, a follow-up turned away for coming too
+    /// soon (the Worker allows a few a minute from one address) waits and
+    /// tries again rather than leave the report half sent.
+    static func send(_ report: BugReport, from start: Int = 0, sent: (Int) -> Void = { _ in }) async throws {
         guard let base = endpoint, var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
             throw BugReportError.notSetUp
         }
@@ -71,14 +79,25 @@ enum BugReporter {
         parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "wait", value: "true")]
         guard let url = parts.url else { throw BugReportError.notSetUp }
         let batches = batched(report.attachments)
-        for (i, files) in batches.enumerated() {
+        for (i, files) in batches.enumerated() where i >= start {
+            try Task.checkCancellation()
             var payload: [String: Any] = ["username": appName, "allowed_mentions": ["parse": [String]()]]
             if i == 0 {
                 payload["embeds"] = [embed(report)]
             } else {
                 payload["content"] = "More attachments for the report above (\(i + 1) of \(batches.count))."
             }
-            try await post(payload, files: files, to: url)
+            var waits = 0
+            while true {
+                do {
+                    try await post(payload, files: files, to: url)
+                    break
+                } catch BugReportError.rateLimited where i > 0 && waits < 4 {
+                    waits += 1
+                    try await Task.sleep(nanoseconds: 20_000_000_000)
+                }
+            }
+            sent(i + 1)
         }
     }
 
@@ -219,6 +238,12 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
     private let systemInfo: () -> [(String, String)]
     private var attachments: [BugAttachment] = []
     private var sending = false
+    /// The upload under way, so closing the window stops it.
+    private var upload: Task<Void, Never>?
+    /// A report that went partway (its first messages are in): what it
+    /// was, and how many of its messages went. Sending it again unchanged
+    /// sends only the rest.
+    private var partlySent: (key: String, messages: Int)?
 
     private let root = NSVisualEffectView()
     private let form = NSStackView()
@@ -277,6 +302,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
 
     func windowWillClose(_ notification: Notification) {
         sitter?.stop()
+        if sending { upload?.cancel() }
         onClose?()
     }
 
@@ -352,7 +378,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
         textView.textColor = .labelColor
         textView.insertionPointColor = .controlAccentColor
         textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.placeholder = "What were you doing, what did you expect to happen, and what happened instead? The more detail, the better."
+        textView.placeholder = "What were you doing, what did you expect, and what happened instead?"
         textView.delegate = self
         textView.onSubmit = { [weak self] in self?.send() }
         scroll.documentView = textView
@@ -384,7 +410,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
         // System info: ticked unless they'd rather not, and theirs to see.
         includeSystem.state = .on
         includeSystem.font = .systemFont(ofSize: 13)
-        includeSystem.toolTip = "Your Mac's model, macOS version, displays and a few of the app's settings. Nothing personal."
+        includeSystem.toolTip = "Your Mac's model, macOS version, displays and some of the app's settings."
         includeSystem.target = self
         includeSystem.action = #selector(systemToggled)
         peekButton.isBordered = false
@@ -439,7 +465,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
         sendButton.keyEquivalent = "\r"
         sendButton.target = self
         sendButton.action = #selector(send)
-        sendButton.toolTip = "⌘↩ sends it from the description too"
+        sendButton.toolTip = "Press ⌘↩ to send from the description box"
         let hint = NSTextField(labelWithString: "Sent privately to the developer.")
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .tertiaryLabelColor
@@ -463,11 +489,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
         let tile = IconTile(symbol: "ladybug.fill")
         let title = NSTextField(labelWithString: "Report a Bug")
         title.font = .systemFont(ofSize: 22, weight: .bold)
-        let sub = NSTextField(wrappingLabelWithString: "Something not right? Tell us what happened, and we'll squash it.")
-        sub.font = .systemFont(ofSize: 13)
-        sub.textColor = .secondaryLabelColor
-        sub.preferredMaxLayoutWidth = inner - 58
-        let words = NSStackView(views: [title, sub])
+        let words = NSStackView(views: [title])
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = 3
@@ -501,10 +523,10 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
         spider.widthAnchor.constraint(equalToConstant: 220).isActive = true
         spider.heightAnchor.constraint(equalToConstant: 170).isActive = true
         sitter = spider
-        let title = NSTextField(labelWithString: "Thanks — it's on its way.")
+        let title = NSTextField(labelWithString: "Thanks, it's on its way.")
         title.font = .systemFont(ofSize: 22, weight: .bold)
         let body = NSTextField(wrappingLabelWithString:
-            "Every report helps. \(spiderName) has been told there's a bug about, and is very keen to catch it.")
+            "\(spiderName) has heard there's a bug about and is keen to catch it.")
         body.font = .systemFont(ofSize: 13)
         body.textColor = .secondaryLabelColor
         body.alignment = .center
@@ -615,17 +637,17 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
             guard !attachments.contains(where: { $0.url == url }) else { continue }
             let type = UTType(filenameExtension: url.pathExtension)
             guard type?.conforms(to: .image) == true || type?.conforms(to: .movie) == true else {
-                turnedAway.append("“\(url.lastPathComponent)” isn't a picture or a video.")
+                turnedAway.append("“\(url.lastPathComponent)” isn't an image or a video.")
                 continue
             }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard size <= BugReporter.eachFileAtMost else {
                 let big = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
-                turnedAway.append("“\(url.lastPathComponent)” is \(big), too big to send (10 MB at most). A shorter clip will do.")
+                turnedAway.append("“\(url.lastPathComponent)” is \(big), over the 10 MB limit.")
                 continue
             }
             guard attachments.count < BugReporter.mostFiles else {
-                turnedAway.append("That's the most it can send (\(BugReporter.mostFiles) files).")
+                turnedAway.append("You can attach up to \(BugReporter.mostFiles) files.")
                 break
             }
             let a = BugAttachment(url: url, size: size)
@@ -661,14 +683,20 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
                                description: textView.string.trimmingCharacters(in: .whitespacesAndNewlines),
                                system: includeSystem.state == .on ? systemInfo() : nil,
                                attachments: attachments)
+        let key = [report.name, report.description, report.system == nil ? "-" : "+"]
+            .joined(separator: "\u{1}") + attachments.map(\.url.path).joined(separator: "\u{1}")
+        let start = partlySent?.key == key ? partlySent!.messages : 0
         sending = true
         spinner.startAnimation(nil)
         say(nil)
         refresh()
         fit(animated: true)
-        Task { @MainActor [weak self] in
+        upload = Task { @MainActor [weak self] in
             do {
-                try await BugReporter.send(report)
+                try await BugReporter.send(report, from: start) { n in
+                    self?.partlySent = (key, n)
+                }
+                self?.partlySent = nil
                 self?.sent()
             } catch {
                 self?.failed(error)
@@ -702,7 +730,7 @@ final class BugReportController: NSObject, NSWindowDelegate, NSTextViewDelegate,
     private func failed(_ error: Error) {
         sending = false
         spinner.stopAnimation(nil)
-        say((error as? LocalizedError)?.errorDescription ?? "It couldn't be sent: \(error.localizedDescription)")
+        say((error as? LocalizedError)?.errorDescription ?? "The report couldn't be sent: \(error.localizedDescription)")
         refresh()
         fit(animated: true)
     }
@@ -828,7 +856,6 @@ final class DropZone: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 64).isActive = true
         registerForDraggedTypes([.fileURL])
-        toolTip = "Drop files here, or click to choose them"
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "photo.badge.plus", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 20, weight: .regular)) ?? NSImage())

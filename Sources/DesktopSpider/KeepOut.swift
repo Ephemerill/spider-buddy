@@ -148,10 +148,10 @@ final class KeepOutController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         siteField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let stack = NSStackView(views: [
             heading("Apps"),
-            note("Nothing inside these apps' windows is climbed on, or asked about. Their windows are still furniture: it walks their edges as ever."),
+            note("Your spider won't climb inside these apps' windows or read them. It still walks along their edges."),
             scroll(appTable, row: 26), appButtons,
-            heading("Web Sites"),
-            note("Pages on these sites — and everything under them: \"example.com\" covers \"mail.example.com\" too — are never reported on by the browser extension."),
+            heading("Websites"),
+            note("The browser extension won't report pages on these sites. \"example.com\" also covers \"mail.example.com\"."),
             scroll(siteTable, row: 22), siteButtons,
         ])
         stack.orientation = .vertical

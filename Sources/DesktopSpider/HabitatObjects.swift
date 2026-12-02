@@ -139,117 +139,117 @@ enum HabitatItemKind: String, Codable, CaseIterable {
                                  snow: .bare, shape: pieces, ports: joints)
 
         case .brace: return D("Back Brace", .perch, 30, 170, .wedged, shelf: .supports, layer: .rear, mount: .wall, stretch: .vertical,
-                              snow: .bare, note: "A strut fixed to the back wall, with a cup at the top to lay a branch in", shape: pieces, ports: joints)
+                              snow: .bare, note: "A wall strut with a cup on top to hold a branch", shape: pieces, ports: joints)
         case .branchBracket: return D("Branch Bracket", .scenery, 40, 44, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                      snow: .bare, note: "A small bracket on the back wall that holds a branch in its cup", shape: pieces, ports: joints)
+                                      snow: .bare, note: "Holds a branch in its cup on the back wall", shape: pieces, ports: joints)
         case .wallAnchor: return D("Wall Anchor", .scenery, 20, 20, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                   snow: .bare, note: "A fixing in the back wall: the end of a branch or a post goes right into it", shape: pieces, ports: joints)
+                                   snow: .bare, note: "Fix the end of a branch or a post into it", shape: pieces, ports: joints)
         case .glassMount: return D("Glass Mount", .scenery, 70, 30, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                   snow: .bare, note: "A clear ledge stuck to the back glass, to rest things on", shape: pieces, ports: joints)
+                                   snow: .bare, note: "A clear ledge on the back glass to rest things on", shape: pieces, ports: joints)
         case .suctionCup: return D("Suction Cup", .scenery, 26, 34, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                   snow: .bare, note: "A suction-cup mount with a clip: lay a branch in it, or hang a vine from it", shape: pieces, ports: joints)
+                                   snow: .bare, note: "Lay a branch in its clip, or hang a vine from it", shape: pieces, ports: joints)
         case .verticalSupport: return D("Back Post", .perch, 14, 210, .rests, shelf: .supports, layer: .rear, stretch: .vertical, shadow: 1.4,
-                                        snow: .bare, note: "A wooden post behind things: stands on the ground, or on something, and holds things up on its top", shape: pieces, ports: joints)
+                                        snow: .bare, note: "Stands behind things and holds up what rests on top", shape: pieces, ports: joints)
         case .horizontalSupport: return D("Crossbar", .perch, 210, 12, .wedged, shelf: .supports, layer: .rear, stretch: .horizontal,
-                                          snow: .bare, note: "A horizontal support: its ends fasten to uprights or anchors; rest things on it", shape: pieces, ports: joints)
+                                          snow: .bare, note: "Fasten its ends to posts or anchors, then rest things on it", shape: pieces, ports: joints)
         case .crossBrace: return D("Cross Brace", .perch, 120, 120, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                   snow: .bare, note: "Two rods crossed, fixed to the back wall", shape: pieces, ports: joints)
+                                   snow: .bare, shape: pieces, ports: joints)
         case .hangingHook: return D("Hanger", .perch, 16, 90, .hangs, shelf: .supports, layer: .rear, stretch: .vertical, sway: 0.02, windLean: 0.06,
-                                    snow: .bare, note: "A hanging attachment: a cord with a hook, from the lid or a branch", shape: pieces, ports: joints)
+                                    snow: .bare, note: "Hangs from the lid or a branch", shape: pieces, ports: joints)
         case .vineClip: return D("Vine Clip", .scenery, 20, 22, .hangs, shelf: .supports, layer: .rear,
-                                 snow: .bare, note: "A vine attachment: clip it to a branch and hang a vine from it", shape: pieces, ports: joints)
+                                 snow: .bare, note: "Clip it to a branch and hang a vine from it", shape: pieces, ports: joints)
         case .shelfBracket: return D("Shelf Bracket", .scenery, 56, 48, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                     snow: .bare, note: "A bracket on the back wall with a flat top: put a platform on two of them", shape: pieces, ports: joints)
+                                     snow: .bare, note: "Lay a platform across two of them", shape: pieces, ports: joints)
         case .wallRail: return D("Wall Rail", .perch, 220, 14, .wedged, shelf: .supports, layer: .rear, mount: .wall, stretch: .horizontal,
-                                 snow: .bare, note: "A wooden batten screwed along the back wall: hang things from it, rest things on it", shape: pieces, ports: joints)
+                                 snow: .bare, note: "A rail on the back wall to hang things from or rest things on", shape: pieces, ports: joints)
         case .metalStrut: return D("Metal Strut", .perch, 20, 220, .wedged, shelf: .supports, layer: .rear, mount: .wall, stretch: .vertical,
-                                   snow: .bare, note: "A slotted steel channel up the back wall: fasten bars and branches anywhere along it", shape: pieces, ports: joints)
+                                   snow: .bare, note: "Fasten bars and branches anywhere along it", shape: pieces, ports: joints)
         case .angleBracket: return D("Angle Bracket", .scenery, 44, 44, .wedged, shelf: .supports, layer: .rear, mount: .wall,
-                                     snow: .bare, note: "A steel L on the back wall with a flat top to rest a beam or a board on", shape: pieces, ports: joints)
+                                     snow: .bare, note: "Rest a beam or a board on its flat top", shape: pieces, ports: joints)
 
         case .beam: return D("2×4 Beam", .perch, 220, 20, .wedged, shelf: .built, stretch: .horizontal, snow: .tops(1),
-                             note: "A length of sawn timber: lay it across uprights, or fix its ends in anchors", shape: pieces, ports: joints)
+                             note: "Lay it across two posts, or fix its ends in anchors", shape: pieces, ports: joints)
         case .post: return D("4×4 Post", .perch, 24, 220, .rests, shelf: .built, stretch: .vertical, shadow: 1.5, snow: .tops(1),
-                             note: "A square wooden post: stands up, and things rest on its top", shape: pieces, ports: joints)
+                             shape: pieces, ports: joints)
         case .plank: return D("Plank", .perch, 220, 11, .wedged, shelf: .built, stretch: .horizontal, snow: .tops(1),
-                              note: "A thin board: a shelf across two supports", shape: pieces, ports: joints)
+                              shape: pieces, ports: joints)
         case .plywood: return D("Plywood", .perch, 180, 15, .wedged, shelf: .built, stretch: .horizontal, snow: .tops(1),
-                                note: "A plywood platform", shape: pieces, ports: joints)
+                                shape: pieces, ports: joints)
         case .dowel: return D("Dowel", .perch, 200, 8, .wedged, shelf: .built, stretch: .horizontal, snow: .tops(0.5),
-                              note: "A round wooden rod: a perch, or a rung between two uprights", shape: pieces, ports: joints)
+                              note: "A round rod: a perch, or a rung between two posts", shape: pieces, ports: joints)
         case .ladder: return D("Stick Ladder", .perch, 54, 180, .rests, shelf: .built, stretch: .vertical, shadow: 1.1, snow: .tops(0.5),
-                               note: "A little ladder of craft sticks", shape: pieces, ports: joints)
+                               shape: pieces, ports: joints)
         case .pipe: return D("Pipe", .perch, 200, 20, .wedged, shelf: .built, stretch: .horizontal, snow: .tops(0.9),
-                             note: "A length of plastic pipe", shape: pieces, ports: joints)
-        case .brick: return D("Brick", .perch, 64, 26, .rests, shelf: .built, snow: .tops(1), note: "Stack them into a pillar", shape: pieces, ports: joints)
-        case .woodBlock: return D("Wood Block", .perch, 46, 46, .rests, shelf: .built, snow: .tops(1), note: "A block of wood: stack them", shape: pieces, ports: joints)
-        case .crate: return D("Crate", .perch, 130, 92, .rests, shelf: .built, snow: .tops(1), note: "A little slatted crate", shape: pieces, ports: joints)
+                             shape: pieces, ports: joints)
+        case .brick: return D("Brick", .perch, 64, 26, .rests, shelf: .built, snow: .tops(1), note: "Stack them up", shape: pieces, ports: joints)
+        case .woodBlock: return D("Wood Block", .perch, 46, 46, .rests, shelf: .built, snow: .tops(1), note: "Stack them up", shape: pieces, ports: joints)
+        case .crate: return D("Crate", .perch, 130, 92, .rests, shelf: .built, snow: .tops(1), shape: pieces, ports: joints)
         case .rope: return D("Rope", .perch, 20, 200, .hangs, shelf: .built, stretch: .vertical, sway: 0.03, windLean: 0.1,
-                             snow: .bare, note: "A rope from the lid or a beam, to climb", shape: pieces, ports: joints)
+                             snow: .bare, note: "Hang it from the lid or a beam", shape: pieces, ports: joints)
         case .backPanel: return D("Back Panel", .scenery, 240, 200, .wedged, shelf: .built, layer: .rear, mount: .wall,
-                                  snow: .bare, note: "A board fixed to the back wall, behind everything", shape: pieces, ports: joints)
+                                  snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .pegboard: return D("Pegboard", .scenery, 200, 160, .wedged, shelf: .built, layer: .rear, mount: .wall,
-                                 snow: .bare, note: "Pegboard on the back wall, behind everything", shape: pieces, ports: joints)
+                                 snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
 
         case .floorboards: return D("Floorboards", .perch, 220, 14, .wedged, shelf: .building, stretch: .horizontal, snow: .tops(1),
-                                    note: "A floor or a ceiling: lay it across the tops of two walls", shape: pieces, ports: joints)
+                                    note: "Lay it across two walls as a floor or a ceiling", shape: pieces, ports: joints)
         case .wall: return D("Wall", .perch, 18, 150, .rests, shelf: .building, stretch: .vertical, shadow: 1.4, snow: .tops(1),
-                             note: "A solid wooden wall: stands on the ground or a floor", shape: pieces, ports: joints)
+                             shape: pieces, ports: joints)
         case .door: return D("Door", .perch, 60, 150, .rests, shelf: .building, stretch: .vertical, shadow: 0.5, snow: .tops(1),
-                             note: "A wall with a door in it, open — double-click it to close it", shape: pieces, ports: joints)
+                             note: "Double-click to shut it", shape: pieces, ports: joints)
         case .doorClosed: return D("Door (Shut)", .perch, 60, 150, .rests, shelf: .building, stretch: .vertical, shadow: 0.5, snow: .tops(1),
-                                   note: "A wall with a door in it, shut — double-click it to open it", shape: pieces, ports: joints)
+                                   note: "Double-click to open it", shape: pieces, ports: joints)
         case .window: return D("Window", .perch, 44, 150, .rests, shelf: .building, stretch: .vertical, shadow: 0.5, snow: .tops(1),
-                               note: "A wall with a window in it — double-click it to open it", shape: pieces, ports: joints)
+                               note: "Double-click to open it", shape: pieces, ports: joints)
         case .windowOpen: return D("Window (Open)", .perch, 44, 150, .rests, shelf: .building, stretch: .vertical, shadow: 0.5, snow: .tops(1),
-                                   note: "A wall with an open window: it can climb in and out — double-click it to shut it", shape: pieces, ports: joints)
+                                   note: "Your spider can climb through. Double-click to shut it", shape: pieces, ports: joints)
         case .gableRoof: return D("Roof", .perch, 240, 110, .wedged, shelf: .building, stretch: .horizontal, snow: .tops(1.3),
-                                  note: "A pitched roof: put it on the tops of two walls", shape: pieces, ports: joints)
-        case .stairs: return D("Stairs", .perch, 120, 100, .rests, shelf: .building, snow: .tops(1), note: "Steps up to the next floor", shape: pieces, ports: joints)
+                                  note: "Put it on top of two walls", shape: pieces, ports: joints)
+        case .stairs: return D("Stairs", .perch, 120, 100, .rests, shelf: .building, snow: .tops(1), shape: pieces, ports: joints)
         case .kneeBrace: return D("Knee Brace", .perch, 60, 60, .wedged, shelf: .building,
-                                  note: "A diagonal timber from a wall to under a floor or a balcony", shape: pieces, ports: joints)
+                                  note: "A diagonal prop from a wall up under a floor", shape: pieces, ports: joints)
         case .fence: return D("Fence", .perch, 130, 44, .rests, shelf: .building, stretch: .horizontal, snow: .tops(0.6),
-                              note: "A little picket fence, or a railing", shape: pieces, ports: joints)
+                              shape: pieces, ports: joints)
 
         case .woodBacking: return D("Wood Wall", .scenery, 220, 180, .wedged, shelf: .walls, layer: .rear, mount: .wall, stretch: .both,
-                                    snow: .bare, note: "Planks behind a room, like its back wall: brackets screw into it", shape: pieces, ports: joints)
+                                    snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .brickBacking: return D("Brick Wall", .scenery, 220, 180, .wedged, shelf: .walls, layer: .rear, mount: .wall, stretch: .both,
-                                     snow: .bare, note: "Brickwork behind a room", shape: pieces, ports: joints)
+                                     snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .stoneBacking: return D("Stone Wall", .scenery, 220, 180, .wedged, shelf: .walls, layer: .rear, mount: .wall, stretch: .both,
-                                     snow: .bare, note: "Stonework behind a room", shape: pieces, ports: joints)
+                                     snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .logBacking: return D("Log Wall", .scenery, 220, 180, .wedged, shelf: .walls, layer: .rear, mount: .wall, stretch: .both,
-                                   snow: .bare, note: "A log-cabin wall behind a room", shape: pieces, ports: joints)
+                                   snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .wallpaper: return D("Wallpaper", .scenery, 220, 180, .wedged, shelf: .walls, layer: .rear, mount: .wall, stretch: .both,
-                                  snow: .bare, note: "A papered wall behind a room", shape: pieces, ports: joints)
+                                  snow: .bare, note: "Goes on the back wall, behind everything", shape: pieces, ports: joints)
         case .backWindow: return D("Back Window", .scenery, 70, 70, .wedged, shelf: .walls, layer: .rear, mount: .wall,
-                                   snow: .bare, note: "A window in the back wall, with curtains", shape: pieces, ports: joints)
+                                   snow: .bare, shape: pieces, ports: joints)
 
-        case .bed: return D("Matchbox Bed", .perch, 96, 38, .rests, shelf: .home, snow: .tops(1), note: "A matchbox, made up as a bed", shape: pieces, ports: joints)
+        case .bed: return D("Matchbox Bed", .perch, 96, 38, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .table: return D("Table", .perch, 90, 52, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .chair: return D("Chair", .perch, 40, 64, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .bookshelf: return D("Bookshelf", .perch, 110, 170, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .sofa: return D("Sofa", .perch, 110, 50, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
-        case .fireplace: return D("Fireplace", .perch, 100, 100, .rests, shelf: .home, snow: .tops(1), note: "A hearth with a fire in it", shape: pieces, ports: joints)
+        case .fireplace: return D("Fireplace", .perch, 100, 100, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .floorLamp: return D("Floor Lamp", .perch, 34, 110, .rests, shelf: .home, snow: .tops(0.8), shape: pieces, ports: joints)
         case .hangingLamp: return D("Hanging Lamp", .perch, 44, 120, .hangs, shelf: .home, stretch: .vertical, sway: 0.015, windLean: 0.04,
-                                    snow: .bare, note: "A lamp on a cord, from the lid, a ceiling or a branch", shape: pieces, ports: joints)
+                                    snow: .bare, note: "Hangs from the lid, a ceiling or a branch", shape: pieces, ports: joints)
         case .lantern: return D("Lantern", .perch, 30, 120, .hangs, shelf: .home, stretch: .vertical, sway: 0.02, windLean: 0.06,
-                                snow: .bare, note: "A lantern on a cord, from the lid, a ceiling or a branch", shape: pieces, ports: joints)
+                                snow: .bare, note: "Hangs from the lid, a ceiling or a branch", shape: pieces, ports: joints)
         case .candle: return D("Candle", .perch, 20, 36, .rests, shelf: .home, snow: .bare, shape: pieces, ports: joints)
         case .stringLights: return D("String Lights", .perch, 240, 50, .wedged, shelf: .home, stretch: .horizontal, snow: .bare,
-                                     note: "Fairy lights: fasten each end to something", shape: pieces, ports: joints)
+                                     note: "Fasten each end to something", shape: pieces, ports: joints)
         case .rug: return D("Rug", .scenery, 110, 8, .rests, shelf: .home, snow: .bare, shape: pieces, ports: joints)
         case .picture: return D("Picture", .scenery, 44, 36, .wedged, shelf: .home, layer: .rear, mount: .wall, snow: .bare,
-                                note: "A little painting, hung on the back wall", shape: pieces, ports: joints)
+                                shape: pieces, ports: joints)
         case .clock: return D("Clock", .scenery, 36, 36, .wedged, shelf: .home, layer: .rear, mount: .wall, snow: .bare,
-                              note: "A clock on the back wall", shape: pieces, ports: joints)
+                              shape: pieces, ports: joints)
         case .houseplant: return D("Houseplant", .perch, 44, 64, .rests, shelf: .home, sway: 0.012, windLean: 0.03, shadow: 0.6, shape: pieces, ports: joints)
-        case .spool: return D("Spool", .perch, 40, 44, .rests, shelf: .home, snow: .tops(1), note: "A cotton reel: a stool", shape: pieces, ports: joints)
+        case .spool: return D("Spool", .perch, 40, 44, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .teacup: return D("Teacup", .perch, 44, 30, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .flowerBox: return D("Window Box", .perch, 70, 34, .wedged, shelf: .home, snow: .tops(0.8),
-                                  note: "Flowers in a box: rest it on a bracket or a sill", shape: pieces, ports: joints)
+                                  note: "Rest it on a bracket or a windowsill", shape: pieces, ports: joints)
         case .sign: return D("Home Sign", .perch, 70, 60, .hangs, shelf: .home, sway: 0.01, windLean: 0.03, snow: .tops(0.6),
-                             note: "A little sign that says HOME: hang it from a branch, a hook or a beam", shape: pieces, ports: joints)
+                             note: "Hang it from a branch, a hook or a beam", shape: pieces, ports: joints)
         case .armchair: return D("Armchair", .perch, 64, 54, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .desk: return D("Desk", .perch, 110, 62, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .dresser: return D("Chest of Drawers", .perch, 80, 80, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
@@ -259,169 +259,169 @@ enum HabitatItemKind: String, Codable, CaseIterable {
         case .stove: return D("Stove", .perch, 80, 80, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .fridge: return D("Fridge", .perch, 60, 130, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .counter: return D("Kitchen Counter", .perch, 120, 70, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
-        case .bathtub: return D("Bathtub", .perch, 130, 56, .rests, shelf: .home, snow: .tops(1), note: "A clawfoot tub: it can climb right in", shape: pieces, ports: joints)
+        case .bathtub: return D("Bathtub", .perch, 130, 56, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .chest: return D("Treasure Chest", .perch, 90, 60, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
         case .coatRack: return D("Coat Rack", .perch, 44, 150, .rests, shelf: .home, snow: .tops(0.6), shape: pieces, ports: joints)
         case .beanbag: return D("Beanbag", .perch, 80, 48, .rests, shelf: .home, snow: .tops(1), shape: pieces, ports: joints)
 
-        case .tv: return D("TV", .perch, 70, 64, .rests, shelf: .decor, snow: .tops(1), note: "An old television, flickering", shape: pieces, ports: joints)
+        case .tv: return D("TV", .perch, 70, 64, .rests, shelf: .decor, snow: .tops(1), shape: pieces, ports: joints)
         case .radio: return D("Radio", .perch, 60, 40, .rests, shelf: .decor, snow: .tops(1), shape: pieces, ports: joints)
         case .laptop: return D("Laptop", .perch, 64, 42, .rests, shelf: .decor, snow: .tops(0.6), shape: pieces, ports: joints)
         case .recordPlayer: return D("Record Player", .perch, 70, 30, .rests, shelf: .decor, snow: .tops(1), shape: pieces, ports: joints)
         case .globe: return D("Globe", .perch, 40, 58, .rests, shelf: .decor, snow: .tops(0.8), shape: pieces, ports: joints)
         case .vase: return D("Vase of Flowers", .perch, 32, 64, .rests, shelf: .decor, snow: .bare, shape: pieces, ports: joints)
         case .bookStack: return D("Books", .perch, 52, 40, .rests, shelf: .decor, snow: .tops(1), shape: pieces, ports: joints)
-        case .flyJar: return D("Jar of Flies", .perch, 36, 48, .rests, shelf: .decor, snow: .tops(1), note: "A pantry, for later", shape: pieces, ports: joints)
+        case .flyJar: return D("Jar of Flies", .perch, 36, 48, .rests, shelf: .decor, snow: .tops(1), shape: pieces, ports: joints)
         case .trophy: return D("Trophy", .perch, 34, 50, .rests, shelf: .decor, snow: .tops(0.6), shape: pieces, ports: joints)
         case .painting: return D("Painting", .scenery, 90, 64, .wedged, shelf: .decor, layer: .rear, mount: .wall, stretch: .both, snow: .bare,
-                                 note: "A painting in a gilt frame — every one is different", shape: pieces, ports: joints)
+                                 note: "Each one is different", shape: pieces, ports: joints)
         case .poster: return D("Poster", .scenery, 50, 68, .wedged, shelf: .decor, layer: .rear, mount: .wall, snow: .bare, shape: pieces, ports: joints)
         case .mirror: return D("Mirror", .scenery, 44, 70, .wedged, shelf: .decor, layer: .rear, mount: .wall, snow: .bare, shape: pieces, ports: joints)
         case .curtains: return D("Curtains", .scenery, 90, 110, .wedged, shelf: .decor, layer: .rear, mount: .wall, stretch: .both, snow: .bare,
-                                 note: "A pair of curtains: hang them over a back window", shape: pieces, ports: joints)
+                                 note: "Hang them over a back window", shape: pieces, ports: joints)
         case .dartboard: return D("Dartboard", .scenery, 44, 44, .wedged, shelf: .decor, layer: .rear, mount: .wall, snow: .bare, shape: pieces, ports: joints)
         case .wallShelf: return D("Wall Shelf", .perch, 80, 20, .wedged, shelf: .decor, mount: .wall, stretch: .horizontal, snow: .tops(1),
-                                  note: "A little shelf on the back wall, to put things on", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .sconce: return D("Wall Lamp", .scenery, 24, 40, .wedged, shelf: .decor, layer: .rear, mount: .wall, snow: .bare, shape: pieces, ports: joints)
         case .chandelier: return D("Chandelier", .perch, 90, 140, .hangs, shelf: .decor, stretch: .vertical, sway: 0.008, windLean: 0.02,
-                                   snow: .bare, note: "Candles on a hoop, hung from a ceiling, a beam or the lid", shape: pieces, ports: joints)
+                                   snow: .bare, note: "Hangs from a ceiling, a beam or the lid", shape: pieces, ports: joints)
         case .stake: return D("Forked Stake", .perch, 30, 300, .rests, shelf: .supports, layer: .rear, stretch: .vertical, shadow: 0.6, snow: .tops(0.5),
-                               note: "A straight stick with a fork at the top, stood behind a branch to hold it up", shape: pieces, ports: joints)
+                               note: "Stand it behind a branch to prop it up in the fork", shape: pieces, ports: joints)
 
         // Structures.
         case .twistedBranch: return D("Twisted Branch", .perch, 260, 110, .wedged, shelf: .structures, snow: .tops(0.6),
-                                      note: "Two limbs grown round and round each other", shape: pieces, ports: joints)
+                                      shape: pieces, ports: joints)
         case .threeFork: return D("Three-Pronged Fork", .perch, 190, 230, .rests, shelf: .structures, shadow: 0.4, snow: .tops(0.6),
-                                  note: "An upright fork: lay a branch in its crotch", shape: pieces, ports: joints)
+                                  note: "Lay a branch in its fork", shape: pieces, ports: joints)
         case .exposedRoot: return D("Exposed Root", .perch, 240, 86, .ground, shelf: .structures, shadow: 0.9, snow: .tops(0.7),
-                                    note: "A root arching up out of the soil, with room to creep under it", shape: pieces, ports: joints)
+                                    shape: pieces, ports: joints)
         case .rootTangle: return D("Root Tangle", .perch, 300, 120, .ground, shelf: .structures, shadow: 0.9, snow: .tops(0.7),
-                                   note: "Roots looping in and out of the soil", shape: pieces, ports: joints)
+                                   shape: pieces, ports: joints)
         case .stump: return D("Tree Stump", .perch, 150, 120, .ground, shelf: .structures, snow: .tops(1),
-                              note: "A sawn stump on its roots: things sit on its top", shape: pieces, ports: joints)
+                              shape: pieces, ports: joints)
         case .driftwoodRoot: return D("Driftwood Root", .perch, 240, 170, .rests, shelf: .structures, shadow: 0.7, snow: .tops(0.6),
-                                      note: "A bleached root ball, arms every way", shape: pieces, ports: joints)
+                                      shape: pieces, ports: joints)
         case .driftwoodBranch: return D("Driftwood Branch", .perch, 280, 140, .rests, shelf: .structures, shadow: 0.6, snow: .tops(0.7),
-                                        note: "A bleached branch leaning up off the ground", shape: pieces, ports: joints)
+                                        shape: pieces, ports: joints)
         case .corkTunnel: return D("Cork Tunnel", .perch, 200, 86, .rests, shelf: .structures, snow: .tops(1),
-                                   note: "A tube of cork on its side, open at both ends: it can go right through", shape: pieces, ports: joints)
+                                   shape: pieces, ports: joints)
         case .leaningBark: return D("Leaning Bark", .perch, 160, 190, .rests, shelf: .structures, shadow: 0.7, snow: .tops(0.8),
-                                    note: "A sheet of bark stood at a lean, with a dry nook under it", shape: pieces, ports: joints)
+                                    shape: pieces, ports: joints)
         case .bambooTipi: return D("Bamboo Tripod", .perch, 160, 270, .rests, shelf: .structures, stretch: .vertical, shadow: 0.9, snow: .tops(0.5),
-                                   note: "Three canes tied at the top: hang things from the tie, or lay a branch across", shape: pieces, ports: joints)
+                                   note: "Hang things from the tie at the top, or lay a branch across it", shape: pieces, ports: joints)
         case .hangingBranch: return D("Hanging Perch", .perch, 220, 200, .hangs, shelf: .structures, stretch: .vertical, sway: 0.02, windLean: 0.06,
-                                      snow: .tops(0.5), note: "A branch slung on twine from the lid, a beam or a branch", shape: pieces, ports: joints)
+                                      snow: .tops(0.5), note: "Hangs from the lid, a beam or a branch", shape: pieces, ports: joints)
         case .lianaLoop: return D("Liana Loop", .perch, 260, 230, .wedged, shelf: .structures, snow: .tops(0.5),
-                                  note: "A woody vine with a loop in it: fasten each end to something", shape: pieces, ports: joints)
+                                  note: "Fasten each end to something", shape: pieces, ports: joints)
         case .hangingRoots: return D("Hanging Roots", .perch, 130, 260, .hangs, shelf: .structures, stretch: .vertical, sway: 0.03, windLean: 0.1,
-                                     snow: .bare, note: "Air roots dangling from above, to climb down", shape: pieces, ports: joints)
+                                     snow: .bare, shape: pieces, ports: joints)
         case .stickRaft: return D("Stick Raft", .perch, 180, 26, .wedged, shelf: .structures, stretch: .horizontal, snow: .tops(1),
-                                  note: "A platform of sticks lashed side by side", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .mossPlatform: return D("Mossy Ledge", .perch, 170, 40, .wedged, shelf: .structures, snow: .tops(1),
-                                     note: "A shelf of bark with a cushion of moss on it", shape: pieces, ports: joints)
+                                     shape: pieces, ports: joints)
         case .rockSpire: return D("Rock Spire", .perch, 100, 280, .ground, shelf: .structures, stretch: .vertical, shadow: 1.1, snow: .tops(1),
-                                  note: "Rock stacked up in ledges", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .stoneArch: return D("Stone Arch", .perch, 280, 170, .ground, shelf: .structures, shadow: 0.9, snow: .tops(1),
-                                  note: "An arch of rock to walk under, and over", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
 
         // Shelters.
         case .barkCave: return D("Bark Cave", .perch, 170, 110, .ground, shelf: .shelter, snow: .tops(1),
-                                 note: "A curl of cork bark over a hollow, open on one side", shape: pieces, ports: joints)
+                                 shape: pieces, ports: joints)
         case .rockCrevice: return D("Rock Crevice", .perch, 220, 150, .ground, shelf: .shelter, snow: .tops(1),
-                                    note: "A deep crack in the side of a rock, roofed over", shape: pieces, ports: joints)
+                                    shape: pieces, ports: joints)
         case .logDen: return D("Hollow Log Den", .perch, 220, 100, .ground, shelf: .shelter, snow: .tops(1),
-                               note: "A log gone hollow and split along its side, open at one end", shape: pieces, ports: joints)
+                               shape: pieces, ports: joints)
         case .curledLeafHide: return D("Curled-Leaf Hide", .perch, 175, 130, .rests, shelf: .shelter, snow: .tops(0.7),
-                                       note: "A great dry leaf rolled into a scroll: in at the open side", shape: pieces, ports: joints)
+                                       shape: pieces, ports: joints)
         case .leafCanopy: return D("Leaf Canopy", .perch, 200, 150, .rests, shelf: .shelter, sway: 0.01, windLean: 0.04, shadow: 0.9, snow: .tops(0.6),
-                                   note: "Huge leaves arching over the ground: shade, and out of the rain", shape: pieces, ports: joints)
+                                   shape: pieces, ports: joints)
         case .rootHollow: return D("Root Hollow", .perch, 200, 130, .ground, shelf: .shelter, snow: .tops(1),
-                                   note: "A hollow under the roots of a stump", shape: pieces, ports: joints)
+                                   shape: pieces, ports: joints)
         case .mossyHide: return D("Mossy Hide", .perch, 160, 110, .ground, shelf: .shelter, snow: .tops(1),
-                                  note: "A dome of mossy stone with a doorway in its side", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .hangingLeafShelter: return D("Hanging Leaf Pouch", .perch, 110, 200, .hangs, shelf: .shelter, stretch: .vertical, sway: 0.02, windLean: 0.06,
-                                           snow: .bare, note: "A leaf folded into a pouch, hanging on a thread", shape: pieces, ports: joints)
+                                           snow: .bare, shape: pieces, ports: joints)
         case .overhang: return D("Rock Overhang", .perch, 240, 170, .ground, shelf: .shelter, snow: .tops(1),
-                                 note: "Rock jutting out over a sheltered nook", shape: pieces, ports: joints)
+                                 shape: pieces, ports: joints)
 
         // Plants.
         case .smallFern: return D("Small Fern", .scenery, 70, 55, .rests, shelf: .plants, sway: 0.03, windLean: 0.1, shadow: 0.6, shape: pieces, ports: joints)
         case .largeFern: return D("Large Fern", .perch, 220, 170, .rests, shelf: .plants, sway: 0.012, windLean: 0.05, shadow: 0.6, snow: .tops(0.4),
-                                  note: "Arching fronds it can walk out along", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .broadLeaf: return D("Broad-Leaf Plant", .perch, 150, 140, .rests, shelf: .plants, sway: 0.012, windLean: 0.05, shadow: 0.6, snow: .tops(0.5),
                                   shape: pieces, ports: joints)
         case .trailingPlant: return D("Trailing Plant", .perch, 130, 170, .wedged, shelf: .plants, sway: 0.008, windLean: 0.05, shadow: 0, snow: .tops(0.4),
-                                      note: "A pot of trailing stems: set it on a ledge or a branch and they hang down", shape: pieces, ports: joints)
+                                      note: "Set it on a ledge or a branch and the stems hang down", shape: pieces, ports: joints)
         case .climbingVine: return D("Climbing Vine", .perch, 70, 260, .rests, shelf: .plants, stretch: .vertical, sway: 0.006, windLean: 0.03, shadow: 0.4,
-                                     snow: .tops(0.3), note: "Grows up from the ground: stand it against something to climb", shape: pieces, ports: joints)
+                                     snow: .tops(0.3), shape: pieces, ports: joints)
         case .grassClump: return D("Grass Clump", .perch, 110, 120, .rests, shelf: .plants, sway: 0.025, windLean: 0.12, shadow: 0.6, snow: .tops(0.3),
-                                   note: "Stiff blades it can climb", shape: pieces, ports: joints)
+                                   shape: pieces, ports: joints)
         case .floweringPlant: return D("Flowering Plant", .perch, 90, 170, .rests, shelf: .plants, sway: 0.018, windLean: 0.07, shadow: 0.5, snow: .tops(0.4),
-                                       note: "A tall flower with a head to sit on", shape: pieces, ports: joints)
+                                       shape: pieces, ports: joints)
         case .tinyFlowers: return D("Tiny Flowers", .scenery, 80, 22, .rests, shelf: .plants, sway: 0.02, windLean: 0.08, shadow: 0.5, shape: pieces, ports: joints)
         case .aloe: return D("Aloe", .perch, 90, 90, .rests, shelf: .plants, shadow: 0.7, snow: .tops(0.5), shape: pieces, ports: joints)
-        case .jadePlant: return D("Jade Plant", .perch, 110, 120, .rests, shelf: .plants, shadow: 0.6, snow: .tops(0.6), note: "A little succulent tree", shape: pieces, ports: joints)
-        case .lithops: return D("Living Stones", .scenery, 60, 24, .rests, shelf: .plants, note: "Succulents that look like pebbles", shape: pieces, ports: joints)
-        case .airPlant: return D("Air Plant", .scenery, 50, 50, .wedged, shelf: .plants, note: "Needs no soil: set it on a branch or on bark", shape: pieces, ports: joints)
+        case .jadePlant: return D("Jade Plant", .perch, 110, 120, .rests, shelf: .plants, shadow: 0.6, snow: .tops(0.6), shape: pieces, ports: joints)
+        case .lithops: return D("Living Stones", .scenery, 60, 24, .rests, shelf: .plants, shape: pieces, ports: joints)
+        case .airPlant: return D("Air Plant", .scenery, 50, 50, .wedged, shelf: .plants, shape: pieces, ports: joints)
         case .miniPalm: return D("Parlour Palm", .perch, 120, 210, .rests, shelf: .plants, sway: 0.012, windLean: 0.05, shadow: 0.5, snow: .tops(0.4),
                                  shape: pieces, ports: joints)
         case .deadPlant: return D("Dry Plant", .perch, 100, 140, .rests, shelf: .plants, sway: 0.006, windLean: 0.04, shadow: 0.4, snow: .tops(0.4),
-                                  note: "Dead stems gone papery", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .fiddleheads: return D("Fiddleheads", .perch, 90, 110, .rests, shelf: .plants, sway: 0.012, windLean: 0.05, shadow: 0.5, snow: .tops(0.3),
-                                    note: "Young fern fronds, still curled up", shape: pieces, ports: joints)
-        case .creepingCover: return D("Ground Cover", .scenery, 140, 18, .rests, shelf: .plants, note: "A low carpet of little leaves", shape: pieces, ports: joints)
+                                    shape: pieces, ports: joints)
+        case .creepingCover: return D("Ground Cover", .scenery, 140, 18, .rests, shelf: .plants, shape: pieces, ports: joints)
         case .hangingFoliage: return D("Hanging Foliage", .perch, 140, 240, .hangs, shelf: .plants, stretch: .vertical, sway: 0.03, windLean: 0.12,
-                                       snow: .bare, note: "Leafy strands trailing down from above", shape: pieces, ports: joints)
-        case .mossCushion: return D("Moss Cushion", .perch, 110, 34, .rests, shelf: .plants, snow: .tops(1), note: "A soft dome of moss", shape: pieces, ports: joints)
+                                       snow: .bare, shape: pieces, ports: joints)
+        case .mossCushion: return D("Moss Cushion", .perch, 110, 34, .rests, shelf: .plants, snow: .tops(1), shape: pieces, ports: joints)
 
         // The ground.
         case .gravel: return D("Gravel", .scenery, 130, 10, .ground, shelf: .ground, shape: pieces, ports: joints)
-        case .sandDrift: return D("Sand Drift", .perch, 180, 26, .ground, shelf: .ground, snow: .tops(1), note: "A low hump of rippled sand", shape: pieces, ports: joints)
+        case .sandDrift: return D("Sand Drift", .perch, 180, 26, .ground, shelf: .ground, snow: .tops(1), shape: pieces, ports: joints)
         case .pineNeedles: return D("Pine Needles", .scenery, 140, 12, .rests, shelf: .ground, shape: pieces, ports: joints)
 
         // Natural details.
         case .mushroom: return D("Toadstool", .perch, 60, 80, .rests, shelf: .details, snow: .tops(0.6),
-                                 note: "It can sit on the cap, or shelter under it", shape: pieces, ports: joints)
+                                 shape: pieces, ports: joints)
         case .mushroomCluster: return D("Mushroom Cluster", .perch, 110, 70, .rests, shelf: .details, snow: .tops(0.5), shape: pieces, ports: joints)
         case .tinyMushrooms: return D("Tiny Mushrooms", .scenery, 60, 22, .rests, shelf: .details, shape: pieces, ports: joints)
-        case .glowMushrooms: return D("Glowing Mushrooms", .scenery, 70, 46, .rests, shelf: .details, note: "They glow in the dark", shape: pieces, ports: joints)
+        case .glowMushrooms: return D("Glowing Mushrooms", .scenery, 70, 46, .rests, shelf: .details, shape: pieces, ports: joints)
         case .shelfFungus: return D("Shelf Fungus", .perch, 60, 30, .wedged, shelf: .details, snow: .tops(1),
-                                    note: "Brackets growing out of wood: little shelves to sit on", shape: pieces, ports: joints)
-        case .lichen: return D("Lichen", .scenery, 50, 40, .wedged, shelf: .details, snow: .bare, note: "Grows on bark and stone", shape: pieces, ports: joints)
+                                    shape: pieces, ports: joints)
+        case .lichen: return D("Lichen", .scenery, 50, 40, .wedged, shelf: .details, snow: .bare, shape: pieces, ports: joints)
         case .acorn: return D("Acorn", .scenery, 26, 30, .rests, shelf: .details, shape: pieces, ports: joints)
-        case .seedPod: return D("Seed Pod", .scenery, 56, 30, .rests, shelf: .details, note: "Split open, its seeds on silk", shape: pieces, ports: joints)
+        case .seedPod: return D("Seed Pod", .scenery, 56, 30, .rests, shelf: .details, shape: pieces, ports: joints)
         case .pineCone: return D("Pine Cone", .perch, 46, 58, .rests, shelf: .details, snow: .tops(0.4), shape: pieces, ports: joints)
         case .seaShell: return D("Sea Shell", .perch, 74, 48, .rests, shelf: .details, snow: .tops(0.5), shape: pieces, ports: joints)
-        case .snailShell: return D("Snail Shell", .perch, 48, 40, .rests, shelf: .details, snow: .tops(0.5), note: "Empty now", shape: pieces, ports: joints)
+        case .snailShell: return D("Snail Shell", .perch, 48, 40, .rests, shelf: .details, snow: .tops(0.5), shape: pieces, ports: joints)
         case .fallenLeaf: return D("Fallen Leaf", .scenery, 76, 24, .rests, shelf: .details, shape: pieces, ports: joints)
         case .curledLeaf: return D("Curled Leaf", .scenery, 52, 30, .rests, shelf: .details, shape: pieces, ports: joints)
         case .deadLeaf: return D("Dead Leaf", .scenery, 56, 28, .rests, shelf: .details, shape: pieces, ports: joints)
-        case .leafHeap: return D("Leaf Heap", .perch, 150, 50, .rests, shelf: .details, snow: .tops(1), note: "A drift of fallen leaves", shape: pieces, ports: joints)
+        case .leafHeap: return D("Leaf Heap", .perch, 150, 50, .rests, shelf: .details, snow: .tops(1), shape: pieces, ports: joints)
         case .pebblePile: return D("Pebble Pile", .perch, 90, 38, .rests, shelf: .details, snow: .tops(1), shape: pieces, ports: joints)
-        case .smoothStones: return D("Stacked Stones", .perch, 70, 74, .rests, shelf: .details, snow: .tops(1), note: "River stones, balanced", shape: pieces, ports: joints)
-        case .crystalCluster: return D("Crystal Cluster", .perch, 120, 110, .rests, shelf: .details, snow: .tops(0.4), note: "Big crystals to climb", shape: pieces, ports: joints)
+        case .smoothStones: return D("Stacked Stones", .perch, 70, 74, .rests, shelf: .details, snow: .tops(1), shape: pieces, ports: joints)
+        case .crystalCluster: return D("Crystal Cluster", .perch, 120, 110, .rests, shelf: .details, snow: .tops(0.4), shape: pieces, ports: joints)
         case .petals: return D("Petals", .scenery, 70, 14, .rests, shelf: .details, shape: pieces, ports: joints)
         case .puddle: return D("Puddle", .scenery, 140, 14, .ground, shelf: .details, snow: .bare, shape: pieces, ports: joints)
-        case .shedBark: return D("Shed Bark", .perch, 90, 34, .rests, shelf: .details, snow: .tops(0.6), note: "A strip of bark, curled as it dried", shape: pieces, ports: joints)
+        case .shedBark: return D("Shed Bark", .perch, 90, 34, .rests, shelf: .details, snow: .tops(0.6), shape: pieces, ports: joints)
         case .twigPile: return D("Twig Pile", .perch, 120, 60, .rests, shelf: .details, snow: .tops(0.5), shape: pieces, ports: joints)
 
         // Functional.
         case .rockPool: return D("Rock Pool", .perch, 160, 42, .ground, shelf: .functional, snow: .bare,
-                                 note: "A stone basin of water, to drink from", shape: pieces, ports: joints)
+                                 shape: pieces, ports: joints)
         case .feedingPlatform: return D("Feeding Ledge", .perch, 100, 120, .rests, shelf: .functional, shadow: 0.4, snow: .tops(1),
-                                        note: "A tray on a stand, where food can be put", shape: pieces, ports: joints)
+                                        note: "Draws in flies and crickets", shape: pieces, ports: joints)
         case .baskingStone: return D("Basking Stone", .perch, 170, 56, .ground, shelf: .functional, snow: .tops(1),
-                                     note: "A broad flat stone that keeps the warmth", shape: pieces, ports: joints)
+                                     shape: pieces, ports: joints)
         case .lookout: return D("Lookout", .perch, 80, 340, .rests, shelf: .functional, stretch: .vertical, shadow: 0.5, snow: .tops(0.8),
-                                note: "A tall snag with a platform on top: the highest seat in the tank", shape: pieces, ports: joints)
+                                shape: pieces, ports: joints)
         case .silkFrame: return D("Silk Frame", .perch, 170, 200, .rests, shelf: .functional, stretch: .both, shadow: 0.7, snow: .tops(0.5),
-                                  note: "A frame of lashed twigs with room across it for silk", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .climbingBark: return D("Climbing Bark", .perch, 110, 300, .rests, shelf: .functional, mount: .wall, stretch: .vertical, snow: .tops(0.8),
-                                     note: "Rough bark fixed up the back wall, full of footholds", shape: pieces, ports: joints)
+                                     shape: pieces, ports: joints)
         case .moistMoss: return D("Damp Moss Bed", .perch, 150, 40, .rests, shelf: .functional, snow: .tops(1),
-                                  note: "Deep wet moss in a saucer: a humid corner", shape: pieces, ports: joints)
+                                  shape: pieces, ports: joints)
         case .shelterCanopy: return D("Shelter Canopy", .perch, 170, 130, .rests, shelf: .functional, shadow: 0.9, snow: .tops(1),
-                                      note: "A roof of bark on two forked sticks", shape: pieces, ports: joints)
+                                      shape: pieces, ports: joints)
 
         // Loose.
         case .looseLeaf: return D("Leaf", .scenery, 30, 14, .rests, shelf: .loose, shape: pieces, ports: joints)
@@ -503,7 +503,7 @@ struct HabitatObjectDefinition {
             case .loose: return "Loose"
             case .built: return "Built"
             case .building: return "Building"
-            case .walls: return "Backing"
+            case .walls: return "Back Walls"
             case .home: return "Home"
             case .decor: return "Decor"
             }
@@ -512,19 +512,19 @@ struct HabitatObjectDefinition {
         /// Its heading on the Add page.
         var heading: String {
             switch self {
-            case .structures: return "Structures — branches, roots, bark, rock"
-            case .supports: return "Supports — fixed to the back wall"
-            case .shelter: return "Shelter — covered places to get into"
+            case .structures: return "Structures: branches, roots, bark and rock"
+            case .supports: return "Supports"
+            case .shelter: return "Shelter: places to hide in or under"
             case .plants: return "Plants"
             case .ground: return "Ground"
             case .details: return "Natural details"
-            case .functional: return "Functional — water, food, warmth, a view"
-            case .loose: return "Loose objects — light enough to blow about"
-            case .built: return "Built — timber, board and brick"
-            case .building: return "Building — floors, walls, doors, a roof"
-            case .walls: return "Backing — the back walls of rooms"
-            case .home: return "Home — furniture"
-            case .decor: return "Decor — little things, and for the walls"
+            case .functional: return "Functional: things your spider uses"
+            case .loose: return "Loose: small things the wind blows about"
+            case .built: return "Built: timber, board and brick"
+            case .building: return "Building: parts for a little house"
+            case .walls: return "Back walls: behind a room"
+            case .home: return "Home: furniture"
+            case .decor: return "Decor: small things and wall hangings"
             }
         }
 
@@ -545,13 +545,13 @@ struct HabitatObjectDefinition {
             case .driftwood: return "Driftwood"
             case .bark: return "Bark & logs"
             case .bamboo: return "Bamboo & stems"
-            case .vines: return "Vines & hanging"
+            case .vines: return "Vines & hanging things"
             case .platforms: return "Platforms & ledges"
             case .rocks: return "Rock"
             case .ferns: return "Ferns"
             case .leafy: return "Leafy"
             case .flowering: return "Flowers"
-            case .succulents: return "Succulents & dry"
+            case .succulents: return "Succulents & dry plants"
             case .climbers: return "Climbing & trailing"
             case .grasses: return "Grass, moss & cover"
             case .fungi: return "Fungi"

@@ -675,7 +675,7 @@ final class BoxDrawView: NSView {
             ctx.stroke(r.insetBy(dx: 1, dy: 1))
         } else {
             // A hint, top centre of the main screen.
-            let text = "Drag out a box for the spider — Esc to cancel" as NSString
+            let text = "Drag a box to keep the spider in. Press Esc to cancel." as NSString
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 15, weight: .medium),
                 .foregroundColor: NSColor.white,
@@ -794,6 +794,8 @@ final class RainView: NSView {
         super.layout()
         // Tipped a little, as if there were a breeze; wide enough that the
         // slant leaves no dry corner.
+        // (frame is undefined while tipped, so level it first.)
+        emitter.setAffineTransform(.identity)
         emitter.frame = bounds
         emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.maxY + 40)
         emitter.emitterSize = CGSize(width: bounds.width * 1.3, height: 1)

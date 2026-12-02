@@ -1192,6 +1192,7 @@ final class Spider {
         var pops = 0
         var wanted = 3
         var target: CGFloat = 0
+        var wait: CGFloat = 0   // how long this wait lasts, drawn once
     }
     private var peek: Peek?
     /// How fast it is moving itself along the edge during the game, px/s.
@@ -2008,6 +2009,13 @@ final class Spider {
         homing = nil
         bedBoundUntil = -1
         abandonBuild()
+        // (Nothing it was after, or meant to show, goes on while it sleeps.)
+        huntTarget = nil
+        huntPounce = false
+        pounceMark = nil
+        pendingDemo = nil
+        demoSetUp = false
+        demoReady = nil
         // The hammock, if there is one — most times, not every time (now
         // and then it nods off wherever it is), unless it is in it already
         // — and it stays in it, a window over the corner or not (the
@@ -2397,7 +2405,7 @@ final class Spider {
 
     func update(dt rawDt: CGFloat) {
         guard !config.paused else { return }
-        let dt = min(rawDt, 1.0 / 30.0)
+        let dt = min(rawDt, 1.0 / 20.0)
         t += dt
         // A change of coat is a slow fade, over a second or two, never a flash.
         shownSurroundings = shownSurroundings.mix(surroundings, 1 - exp(-dt * 1.2))
@@ -3471,7 +3479,7 @@ final class Spider {
                 self.conversation.append((said, line))
                 if self.conversation.count > 6 { self.conversation.removeFirst(self.conversation.count - 6) }
                 self.remember(said: line)
-                self.listenUntil = max(self.listenUntil, self.t + 40)
+                if self.listening { self.listenUntil = max(self.listenUntil, self.t + 40) }
                 self.showInBubble(.text(line))
                 self.react(feeling)
             case .declined:
@@ -4645,7 +4653,12 @@ final class Spider {
             // move is: all the way by the beat that ends the hand-over.
             var goal: CGFloat = 1
             if blend < 1 {
-                switch (grooveLeg(groovePrev, i, q), want) {
+                // (Looking at the old move must not leave its knee bend behind.)
+                let bend = legBend[i], bone = legBones[i]
+                let was = grooveLeg(groovePrev, i, q)
+                legBend[i] = bend
+                legBones[i] = bone
+                switch (was, want) {
                 case let (.ground(a), .ground(b)): want = .ground(lerp(a, b, blend))
                 case let (.air(a), .air(b)): want = .air(Spider.swing(a, b, about: leg.hip, blend))
                 // (Eased once, as it swings: see below.)
@@ -4807,8 +4820,9 @@ final class Spider {
                 pk.stage = 1; pk.stageTime = 0
             case 1:
                 pk.stage = 2; pk.stageTime = 0
+                pk.wait = randRange(0.9, 2.2)
             case 2:
-                if pk.stageTime > randRange(0.9, 2.2) {
+                if pk.stageTime > pk.wait {
                     pk.stage = 3; pk.stageTime = 0
                     // Boo!
                     setEmote(chance(0.5) ? .surprise : .sparkle, 0.9)
@@ -4822,8 +4836,9 @@ final class Spider {
                 // Face you while it is out.
                 facing = cursor.x >= pos.x ? 1 : -1
                 walkDir = facing
+                pk.wait = randRange(0.8, 1.8)
             default:
-                if pk.stageTime > randRange(0.8, 1.8) {
+                if pk.stageTime > pk.wait {
                     if pk.pops >= pk.wanted {
                         peek = nil
                         beginActivity(.wiggle, dur: randRange(0.8, 1.4))
@@ -5335,7 +5350,10 @@ final class Spider {
         if walkGoal != nil || routeHop != nil, [.walk, .sneak, .scurry].contains(activity) { activityDur = min(activityDur, activityTime) }
         walkGoal = nil
         routeHop = nil
+        let wasRiding = riding != nil
         if smooth { surfacesRestructured() } else { retakeFooting(change) }
+        // (Footing found some other way: the carried-thing brace is over.)
+        if wasRiding, mode == .attached, activity == .brace { beginActivity(.look, dur: randRange(0.8, 1.4)) }
         riding = nil
         rideShift = .zero
         carriedAt = [:]
@@ -6481,7 +6499,7 @@ final class Spider {
         l.leap = Float(lerp(1.35, 0.72, personality.bravery)) * trip.leapMood * (hurry || huntTarget != nil ? 0.85 : 1)
         if placesOn, let know = knowledge {
             let id = ObjectIdentifier(n)
-            if let h = navHopLean, h.nav == id, t - h.at < 5 {
+            if let h = navHopLean, h.nav == id, h.hops.count == n.hops.count, t - h.at < 5 {
                 l.hops = h.hops
             } else {
                 l.hops = n.hops.map { Float(1 - 0.35 * know.route($0.key)) }
@@ -7008,6 +7026,7 @@ final class Spider {
     /// Done with it — `how` it went: 1 just right, 0 nothing to it, -1 badly.
     private func endErrand(how: CGFloat, _ caller: String = #function, _ line: Int = #line) {
         guard let e = errand else { return }
+        chainNext = nil
         debugErrandEnd = "\(e.kind.rawValue) (step \(e.step)) ended by \(caller):\(line)"
         errand = nil
         walkGoal = nil
@@ -7101,12 +7120,10 @@ final class Spider {
         decisionIn = 0.05
         errand = e
         if !more {
+            let next = chainNext
             endErrand(how: 1)
             // (And straight on to what that led to: out from cover, to a drop.)
-            if let next = chainNext {
-                chainNext = nil
-                _ = next()
-            }
+            _ = next?()
         }
         return true
     }
@@ -8669,8 +8686,8 @@ final class Spider {
         wake()
         queued = nil
         huntTarget = nil
-        glassLeap = throughGlass
         startJump(to: point)
+        glassLeap = throughGlass
         return true
     }
 
@@ -9129,7 +9146,7 @@ final class Spider {
         // into its jaws.
         if caught == nil, mode == .attached, pendingJump == nil, [.crouch, .idle, .look, .turn, .sneak, .shake].contains(activity),
            let id = huntTarget, prey.contains(where: { $0.id == id && $0.kind == .ant }) {
-            snapAtPrey(reach: 10)
+            snapAtPrey(reach: 10, only: id)
         }
         if let c = caught {
             // Held under the fangs, between the front legs, and turned over
@@ -9501,6 +9518,7 @@ final class Spider {
         huntPounce = true
         pounceMark = point
         pendingJump = point
+        glassLeap = false
         beginActivity(.crouch, dur: randRange(0.28, 0.42))
     }
 
@@ -9531,11 +9549,11 @@ final class Spider {
     }
 
     /// Anything within reach of the fangs right now?
-    private func snapAtPrey(reach: CGFloat) {
+    private func snapAtPrey(reach: CGFloat, only: Int? = nil) {
         guard caught == nil else { return }
         let hd = SpiderRenderer.head(for: look)
         let mouth = toWorld(V2(hd.c.x + hd.r * 0.55, hd.c.y - hd.r * 0.62))
-        for p in prey where p.state == .loose {
+        for p in prey where p.state == .loose && (only == nil || p.id == only) {
             if p.pos.distance(to: mouth) < (p.kind.catchRadius + reach) * config.scale {
                 catchPrey(p)
                 return
@@ -10407,9 +10425,9 @@ final class Spider {
             memory?.meet(q.kind.memoryName)
         }
         guard t - lastTremble > 3, activity != .sleep || strength > 0.7 else { return }
-        lastTremble = t
         guard mode == .attached, caught == nil, towLine == nil,
               [.idle, .look, .rest, .groom, .fidget, .stare, .glance, .sleep, .peer].contains(activity) else { return }
+        lastTremble = t
         wake()
         setEmote(strength > 0.6 ? .exclaim : .question, 0.8)
         queued = nil
@@ -10553,6 +10571,8 @@ final class Spider {
         guard var job = webJob, let keeper = traces else { return }
         decisionIn = 0.2
         guard leavesTraces, t - job.since < 40, mode == .attached, anchor.loopID == job.loopID else {
+            // (Dropped half way: nothing else will finish it, so it is left done.)
+            if let id = job.web { keeper.spin(id, by: 1) }
             webJob = nil
             return
         }
@@ -11632,7 +11652,8 @@ final class Spider {
         // walk that goes nowhere means the surface under it is not what we
         // think it is. Either way, let go rather than pace in mid-air.
         if loop.kind.onWindow {
-            if let prev = lastLoopRect, abs(prev.midX - loop.rect.midX) + abs(prev.midY - loop.rect.midY) > 400 {
+            // (Not a page ledge: a big scroll moves those a long way, and it rides along.)
+            if loop.kind == .windowEdge, let prev = lastLoopRect, abs(prev.midX - loop.rect.midX) + abs(prev.midY - loop.rect.midY) > 400 {
                 lastLoopRect = nil
                 detachAndFall()
                 return
@@ -13387,7 +13408,7 @@ final class Spider {
                 * (1 - smoothstep(clamp((activityTime - g.upperBound) / 0.15, 0, 1)))
             beatTurn = max(beatTurn, 0.45 * inIt)
             eyesOnYou = inIt > 0.5
-        } else if activity != .walk && activity != .turn {
+        } else if (activity != .walk && activity != .turn) || (takeGlance != nil && walkThen?.0 != .doubleTake) {
             takeGlance = nil
         }
         // ...and, stopped, the snap round to stare.
@@ -14235,9 +14256,10 @@ final class Spider {
 
     private func wake() {
         if activity == .sleep || activity == .rest {
+            let wasAsleep = activity == .sleep
             beginActivity(.idle, dur: 0.2)
             sleepiness.velocity = -3
-            wokeUp = activity == .sleep
+            wokeUp = wasAsleep
         }
         if emote == .zzz { emote = .none }
         lastUserActivity = t
@@ -14246,6 +14268,7 @@ final class Spider {
     // MARK: Jumping
 
     private func startJump(to point: V2) {
+        glassLeap = false
         pendingJump = point
         // Face the target first, then gather.
         let d = point - pos
@@ -16329,8 +16352,8 @@ final class Spider {
 
     /// Where the hammock goes on the screen it is on: tucked into a top
     /// corner, under the menu bar.
-    private func hammockRect(left: Bool) -> CGRect {
-        let f = map.screenFrame(containing: pos)
+    private func hammockRect(left: Bool, on screen: CGRect? = nil) -> CGRect {
+        let f = screen ?? map.screenFrame(containing: pos)
         let top = map.menuBarBottom(for: f) ?? f.maxY
         let sc = max(config.scale, 0.7)
         let w = 190 * sc, h = 130 * sc
@@ -16551,6 +16574,8 @@ final class Spider {
     private var nestWalking = false
     private var wokeUpInNest = false
     private var nestPrevPos = V2.zero
+    /// Which wall the hammock was on, for the tumble if it is wiped away.
+    private var lastHammockLeft = true
     /// Walking in or out along the sling: from where to where (sling u).
     private var nestWalkU: (from: CGFloat, to: CGFloat, dur: CGFloat) = (0, 0, 1)
     /// Which end of the sling it steps onto for the tying-off.
@@ -16633,6 +16658,7 @@ final class Spider {
         nestPhase = .building
         nestTime = 0
         nestDur = randRange(4.5, 6.0)
+        nestPrevPos = pos
         legMode = .free
         anchorValid = false
         detachWeb(fade: true)
@@ -16724,6 +16750,7 @@ final class Spider {
         // window, so one over the corner, there all along or dragged
         // across, hides nothing and bothers no one.
         guard var h = hammock else { leaveNest(startled: true); return }
+        lastHammockLeft = h.left
         nestTime += dt
         wagPhase += dt * 4
         // A film starting mid-build: the corner is over the picture now.
@@ -16912,7 +16939,7 @@ final class Spider {
         if fright {
             mode = .airborne
             air = .fall
-            vel = V2(hammock.map { $0.left ? 90 : -90 } ?? 0, -40)
+            vel = V2((hammock?.left ?? lastHammockLeft) ? 90 : -90, -40)
             airTime = 0
             noAttachFor = 0.1
             launchLoop = ""
@@ -16953,7 +16980,7 @@ final class Spider {
     /// Up and out of its hammock, if it is in it: along the silk to the
     /// wall and off (somewhere else wants it — the habitat, say).
     func leaveHammock() {
-        guard mode == .nesting else { return }
+        guard mode == .nesting, nestPhase != .leaving else { return }
         wake()
         leaveNest(startled: false)
     }
@@ -16966,7 +16993,8 @@ final class Spider {
     /// Re-fits the hammock to the screen after the displays change.
     func refitHammock() {
         guard var h = hammock else { return }
-        h.rect = hammockRect(left: h.left)
+        // Stays on the screen it was on, wherever the spider is.
+        h.rect = hammockRect(left: h.left, on: map.screenFrame(containing: V2(h.rect.midX, h.rect.midY)))
         hammock = h
     }
 
@@ -16991,7 +17019,6 @@ final class Spider {
         guard config.hammocks else { return }
         wake()
         if hammock == nil || hammock!.progress < 1 {
-            hammock = nil
             goHome(.build)
         } else {
             goHome(.sleep)
@@ -17504,6 +17531,7 @@ final class Spider {
             // onto a corner): not something to step to.
             guard target.distance(to: leg.rest) < 22 else { return false }
             leg.settle = 0
+            leg.stepDur = 0
             leg.swingFrom = leg.foot
             leg.settleTo = target
         }
@@ -17534,7 +17562,7 @@ final class Spider {
         if leg.settleTo.distance(to: hip) > most, leg.foot.distance(to: hip) > most {
             leg.foot = hip + (leg.foot - hip).normalized * most
         }
-        if u >= 1 { leg.settle = -1; leg.lift = 0 }
+        if u >= 1 { leg.settle = -1; leg.lift = 0; leg.stepDur = 0 }
         return true
     }
 
@@ -17568,6 +17596,7 @@ final class Spider {
         if inRound {
             if !roundOldWay { roundHandToOldWay() }
             roundOldWay = true
+            roundSpotWas = nil
         }
         let before = legs.map(\.foot)
         let was = legController
@@ -18978,7 +19007,10 @@ final class Spider {
         }
         var w = want(grooveMove)
         if handing < 1 {
+            let bend = legBend[i], bone = legBones[i]
             let was = want(groovePrev)
+            legBend[i] = bend
+            legBones[i] = bone
             switch (was.raised, w.raised) {
             case (nil, nil): w.tap = lerp(was.tap, w.tap, smoothstep(handing))
             case let (a?, b?): w.raised = V3.lerp(a, b, smoothstep(handing))
@@ -21292,7 +21324,7 @@ final class Spider {
         roundFlips = (roundFlips + 1) % 2
         for i in 0..<4 { roundTurnStepped.swapAt(i, i + 4); roundSpinStepped.swapAt(i, i + 4) }
         for i in legs.indices { roundHopFrom[i].x = -roundHopFrom[i].x; roundRegroupFrom[i].x = -roundRegroupFrom[i].x }
-        for i in 0..<4 { roundHopFrom.swapAt(i, i + 4); roundRegroupFrom.swapAt(i, i + 4); roundBlocked.swapAt(i, i + 4); roundRegroupAlong.swapAt(i, i + 4) }
+        for i in 0..<4 { roundHopFrom.swapAt(i, i + 4); roundRegroupFrom.swapAt(i, i + 4); roundRegroupAlong.swapAt(i, i + 4) }
         for i in legs.indices { roundRegroupBody[i].z = -roundRegroupBody[i].z }
         for i in 0..<4 { roundRegroupBody.swapAt(i, i + 4) }
     }
@@ -21301,6 +21333,7 @@ final class Spider {
     /// each foot taken down onto the ground with a step.
     private func roundReseat() {
         roundOldWay = true
+        roundSpotWas = nil
         roundGaitShift = 0
         roundRegroupT = nil
         kneeShape = []
@@ -23580,7 +23613,7 @@ final class Spider {
         b = min(b, most.shin)
         // (Never so short it cannot reach the foot.)
         let span = foot.distance(to: hip) + 0.5
-        if a + b < span { a *= span / (a + b); b *= span / (a + b) }
+        if a + b < span { let r = span / (a + b); a *= r; b *= r }
         let bend = (foot - hip).cross(knee - hip)
         let side: CGFloat = abs(bend) > 0.5 ? (bend >= 0 ? 1 : -1) : ((r.foot - r.hip).cross(r.knee - r.hip) >= 0 ? 1 : -1)
         return V2.lerp(knee, Spider.twoBoneKnee(hip: hip, foot: foot, thigh: a, shin: b, side: side), w)

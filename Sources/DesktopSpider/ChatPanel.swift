@@ -127,7 +127,9 @@ final class ChatPanel: NSPanel, NSTextFieldDelegate {
         closing = true
         field.stringValue = ""
         orderOut(nil)
-        if let app = handBackTo, app != NSRunningApplication.current { app.activate(options: []) }
+        // Only if we are still the app in front: if the user went to
+        // another app, that is where they stay.
+        if let app = handBackTo, app != NSRunningApplication.current, NSApp.isActive { app.activate(options: []) }
         handBackTo = nil
         onClose?()
     }
@@ -177,6 +179,8 @@ final class ChatPanel: NSPanel, NSTextFieldDelegate {
     // Clicking anywhere else ends it.
     override func resignKey() {
         super.resignKey()
+        // Clicked away (not our own close, which resigns key too): leave them there.
+        if !closing { handBackTo = nil }
         finish()
     }
 

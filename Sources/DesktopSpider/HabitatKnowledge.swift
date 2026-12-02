@@ -414,13 +414,13 @@ final class HabitatKnowledge {
     /// Keeps the places it has any feeling about, and the most visited of
     /// the rest: a few hundred at most.
     private func tidyPlaces() {
+        if state.routes.count > 400 {
+            state.routes = Dictionary(uniqueKeysWithValues: state.routes.sorted { $0.value > $1.value }.prefix(300).map { ($0.key, $0.value) })
+        }
         guard state.places.count > 600 else { return }
         func worth(_ r: PlaceRecord) -> CGFloat { r.visits + r.fond.values.reduce(0) { $0 + abs($1) } * 8 + r.catches * 3 + r.frights * 2 }
         let keep = state.places.sorted { worth($0.value) > worth($1.value) }.prefix(450)
         state.places = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
-        if state.routes.count > 400 {
-            state.routes = Dictionary(uniqueKeysWithValues: state.routes.sorted { $0.value > $1.value }.prefix(300).map { ($0.key, $0.value) })
-        }
     }
 
     // MARK: Noticing

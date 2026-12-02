@@ -247,10 +247,26 @@ final class SpiderVoice: SpiderWords {
     /// How an answer feels, by its words: what its body does as it says it.
     static func feeling(of line: String) -> Feeling {
         let l = " " + line.lowercased() + " "
-        func has(_ words: [String]) -> Bool { words.contains { l.contains($0) } }
-        if has(["zz", "sleep", "nap", "night night", "goodnight", "yawn", "bedtime", "hammock is calling"]) { return .sleepy }
-        if has(["hug", "love", "aww", "favourite", "favorite", "proud", "miss you", "right here with you", "oh no"]) { return .loving }
-        if has(["sorry", "oops", " um", "uh,", "shy"]) { return .shy }
+        // A word has to start at a word start ("pizza" isn't "zz"); a "=" word
+        // also has to end there ("huge" isn't "hug", "snap" isn't "nap").
+        func has(_ words: [String]) -> Bool {
+            words.contains { w in
+                let whole = w.hasPrefix("=")
+                let key = whole ? String(w.dropFirst()) : w
+                var from = l.startIndex
+                while let r = l.range(of: key, range: from..<l.endIndex) {
+                    from = l.index(after: r.lowerBound)
+                    if let f = key.first, f.isLetter, r.lowerBound > l.startIndex,
+                       l[l.index(before: r.lowerBound)].isLetter { continue }
+                    if whole, r.upperBound < l.endIndex, l[r.upperBound].isLetter { continue }
+                    return true
+                }
+                return false
+            }
+        }
+        if has(["zz", "sleep", "=nap", "=naps", "=napping", "night night", "goodnight", "yawn", "bedtime", "hammock is calling"]) { return .sleepy }
+        if has(["=hug", "=hugs", "=hugged", "=hugging", "love", "aww", "favourite", "favorite", "proud", "miss you", "right here with you", "oh no"]) { return .loving }
+        if has(["sorry", "oops", "=um", "=umm", "uh,", "shy"]) { return .shy }
         if has(["grr", "hmph", "no thanks", "nope", "rather not", "leave me"]) { return .grumpy }
         if has(["?!", "whoa", "wow", "really?", "no way"]) { return .surprised }
         if has(["hehe", "haha", "dance", "la la", "silly", "play", "wiggle", "jump"]) { return .playful }
@@ -265,7 +281,8 @@ final class SpiderVoice: SpiderWords {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         var found: Feeling = .calm
         if let open = text.firstIndex(of: "["), let close = text[open...].firstIndex(of: "]"),
-           text.distance(from: text.startIndex, to: open) < 12 {
+           text.distance(from: text.startIndex, to: open) < 12,
+           text.distance(from: open, to: close) < 14 {
             let word = text[text.index(after: open)..<close].trimmingCharacters(in: .whitespaces).lowercased()
             if let f = Feeling(rawValue: word) { found = f }
             text.removeSubrange(open...close)

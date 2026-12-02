@@ -142,11 +142,9 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         let title = label("Say hello to \(name).", size: 34, weight: .bold)
         let body = label("""
             A little jumping spider is about to move onto your screen. It walks along the edges of \
-            your windows, leaps between them, swings on silk, naps in a hammock it spins itself, and \
-            keeps an eye on you the whole time.
+            your windows, leaps between them and keeps an eye on you.
 
-            You can pick it up and throw it, stroke it with the pointer, feed it, or just let it \
-            get on with its day.
+            Pick it up, stroke it with the pointer, or let it get on with its day.
             """, size: 15, weight: .regular, colour: .secondaryLabelColor)
         let text = stack([title, body], spacing: 18)
         v.addSubview(text)
@@ -170,21 +168,17 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         v.addSubview(picture)
 
         let title = label("It'll live in your menu bar.", size: 30, weight: .bold)
-        let intro = label("""
-            Up by the clock there's a little spider. Click it and a panel drops down with \
-            everything \(name) can do, a page for each.
-            """, size: 14, weight: .regular, colour: .secondaryLabelColor)
+        let intro = label("Click the little spider up by the clock to open its panel.",
+                          size: 14, weight: .regular, colour: .secondaryLabelColor)
         let rows = stack([
-            bullet("Spider, Play and Feed", "Hide it or pause it, ask it to say hi or swing, hand it a toy, or let a cricket loose."),
-            bullet("Behavior, Visitors and Your Mac", "What it makes of your pointer, its silk, other spiders, and the world outside."),
-            bullet("Spider Studio", "Along the bottom: how it looks, how it walks, and who it is."),
+            bullet("Spider, Play and Feed", "Hide or pause it, hand it a toy, or let a cricket loose."),
+            bullet("Behavior, Visitors and Your Mac", "How it treats your pointer, whether other spiders drop by, and what it notices on your Mac."),
+            bullet("Spider Studio", "Change its looks, its walk and its personality, from the bottom of the panel."),
             bullet("Right-click the spider", "A quick menu, right where it is."),
         ], spacing: 12)
-        let soon = label("Any moment now, it'll let itself down from up there and move in.",
-                         size: 14, weight: .regular, colour: .secondaryLabelColor)
         let open = NSButton(title: "Show Me", target: self, action: #selector(openMenu))
         open.bezelStyle = .rounded
-        let text = stack([title, intro, rows, soon, open], spacing: 16)
+        let text = stack([title, intro, rows, open], spacing: 16)
         v.addSubview(text)
 
         NSLayoutConstraint.activate([
@@ -204,7 +198,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     private func rulesPage() -> NSView {
         let v = NSView()
         let title = label("But first, a few house rules.", size: 30, weight: .bold)
-        let intro = label("How lively would you like things? Pick what suits you, and it'll move in just so.",
+        let intro = label("Pick what suits you before it moves in.",
                           size: 14, weight: .regular, colour: .secondaryLabelColor)
         let inset: CGFloat = 64, gap: CGFloat = 12
         let width = OnboardingController.size.width - inset * 2
@@ -232,7 +226,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
             i += 2
         }
 
-        let footnote = NSTextField(labelWithString: "You can change any of these at any time from the menu bar.")
+        let footnote = NSTextField(labelWithString: "You can change these later from the menu bar.")
         footnote.font = .systemFont(ofSize: 12)
         footnote.textColor = .tertiaryLabelColor
         footnote.translatesAutoresizingMaskIntoConstraints = false

@@ -202,6 +202,8 @@ final class Prey {
     private var fleeing = false
     private var flightFor: CGFloat = 0
     private var exitSide: CGFloat = 0
+    // The screen it set off from: it leaves by that screen's edge, not across a neighbour.
+    private var exitFrame: CGRect?
     private var dartTo: V2?
     private var hoverAt: V2
     private var hoverFor: CGFloat = 0
@@ -623,7 +625,7 @@ final class Prey {
             if anchor != nil { placeOnSurface(map) }
             if chance(dt * 1.5) { moveDir = -moveDir; facing = moveDir }
             guard sniffFor <= 0 else { return true }
-            if let r = remainsAt, eco.remains(id: r)?.carrier == nil {
+            if let r = remainsAt, let rem = eco.remains(id: r), rem.carrier == nil {
                 carrying = r
                 eco.carry(r, by: id)
                 // (That is what it came in for: off home with it, before long.)
@@ -648,6 +650,8 @@ final class Prey {
             if takeShelter(eco: eco, map: map, spider: spider, t: t) { return anchor != nil && !kind.flies }
         }
 
+        // (A trip for remains that was dropped part way leaves no claim behind.)
+        if goal == nil, sniffFor <= 0 { remainsAt = nil }
         guard look, fear < 0.5, goal == nil, !leaving, let a = anchor, !kind.flies else { return false }
         let hide: Bool
         switch kind {
@@ -935,7 +939,9 @@ final class Prey {
         // Coming, and going.
         if !leaving, age > leaveAge, alpha >= 1 {
             leaving = true
-            exitSide = pos.x < map.screenFrame(containing: pos).midX ? -1 : 1
+            let ef = map.screenFrame(containing: pos)
+            exitFrame = ef
+            exitSide = pos.x < ef.midX ? -1 : 1
         }
         if !leaving, alpha < 1 { alpha = min(1, alpha + dt / 1.2) }
         if leaving, home == nil, kind.flies || kind.takesOff {
@@ -1121,7 +1127,7 @@ final class Prey {
 
     private func updateLadybug(dt: CGFloat, map: SurfaceMap, spider: V2) {
         if flying { flyToPerch(dt: dt, map: map, speed: 150, bob: 180); return }
-        guard anchor != nil, let seg = anchor.flatMap({ map.seg($0) }) else { fall(dt: dt, map: map); return }
+        guard anchor != nil, let seg = anchor.flatMap({ map.seg($0) }) else { anchor = nil; fall(dt: dt, map: map); return }
         placeOnSurface(map)
         // Always upwards: up any wall it comes to, and from the top of
         // things, it opens its shell and flies.
@@ -1225,7 +1231,7 @@ final class Prey {
         tucked = false
         perchTarget = nil
         dartTo = nil
-        let f = map.screenFrame(containing: pos)
+        let f = exitFrame ?? map.screenFrame(containing: pos)
         let goal = V2(exitSide < 0 ? f.minX - 150 : f.maxX + 150, min(pos.y + 160, f.maxY + 40))
         let acc = (goal - pos).normalized * 520 + V2(randRange(-1, 1), randRange(-1, 1)) * 320
         vel += acc * dt
@@ -1235,6 +1241,7 @@ final class Prey {
         if abs(vel.x) > 20 { facing = vel.x >= 0 ? 1 : -1 }
         heading = approach(heading, clamp(vel.y / 400, -0.5, 0.5) * facing, 5, dt)
         if !map.worldBounds.insetBy(dx: -30, dy: -30).contains(pos.point) { gone = true }
+        if exitFrame != nil, exitSide < 0 ? pos.x < f.minX - 30 : pos.x > f.maxX + 30 { gone = true }
     }
 
     // MARK: Fruit fly

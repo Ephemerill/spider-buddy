@@ -76,28 +76,28 @@ final class HabitatTour: NSObject {
         let glass: () -> CGRect? = { [weak c] in rect(c?.scene).map { $0.insetBy(dx: 2, dy: 2) } }
         return [
             Step(title: "Welcome to the habitat",
-                 text: "This is your spider’s very own tank — a little world, much bigger than the window. In here it explores, climbs, hunts, shelters from the weather and sleeps, all on its own.",
+                 text: "This is your spider’s tank. It’s much bigger than the window, and your spider explores it by itself.",
                  symbol: "leaf.fill", target: { nil }),
             Step(title: "Look around",
-                 text: "Drag the glass to look round the tank (or scroll sideways, or use the arrow keys). You can pick your spider up, too — carry it out through the glass to put it back on your desktop.",
+                 text: "Drag the glass, scroll sideways or use the arrow keys to look around. You can also pick your spider up and carry it out through the glass onto your desktop.",
                  symbol: "hand.draw.fill", target: glass),
             Step(title: "The map",
-                 text: "The whole tank at a glance. Click anywhere on it to go there — your spider is marked, so you can always find it.",
+                 text: "Opens a map of the whole tank, with your spider marked. Click a spot to go there.",
                  symbol: "map.fill", target: { [weak c] in rect(c?.mapButton) }),
             Step(title: "Feeding time",
-                 text: "Let a fly, a cricket or a moth loose for your spider to hunt. Creatures find their own way in now and then, too — what comes depends on what’s in the tank.",
+                 text: "Let a bug loose for your spider to hunt. Some wander in on their own, too.",
                  symbol: "fork.knife", target: { [weak c] in rect(c?.feedButton) }),
             Step(title: "Weather",
-                 text: "The tank has weather of its own, and your spider feels it: it gets soaked in the rain and runs for cover when it pours. Bring some in now, or choose what comes and how often.",
+                 text: "The tank has its own weather. Bring some in now, or choose what comes and how often.",
                  symbol: "cloud.sun.rain.fill", target: { [weak c] in rect(c?.weatherButton) }),
-            Step(title: "Make it yours",
-                 text: "Decorate the tank: change the scenery, add plants, rocks, logs and even a little house — and save your habitats to come back to later.",
+            Step(title: "Decorate",
+                 text: "Change the scenery and add plants, rocks, even a little house. You can save what you build and come back to it.",
                  symbol: "paintbrush.pointed.fill", target: { [weak c] in rect(c?.decorateButton) }),
-            Step(title: "Letting it out",
-                 text: "When you’re done, let your spider back out onto your desktop. Closing the window does the same — the tank stays just as you left it.",
+            Step(title: "Let it out",
+                 text: "Puts your spider back on your desktop. Closing the window does the same, and the tank stays as you left it.",
                  symbol: "door.left.hand.open", target: { [weak c] in rect(c?.letOutButton) }),
             Step(title: "That’s it!",
-                 text: "If you ever want to see this again, it’s here.",
+                 text: "Click here any time to see this tour again.",
                  symbol: "questionmark", target: { [weak c] in rect(c?.helpButton) }),
         ]
     }
@@ -112,26 +112,26 @@ final class HabitatTour: NSObject {
         }
         return [
             Step(title: "Add things",
-                 text: "Pick something here to drop it into the tank — plants, rocks, logs, shelters, even furniture for a little house. Search for something, or show just one kind.",
+                 text: "Click something here to put it in the tank. You can search, or show one kind at a time.",
                  symbol: "plus.square.fill", target: tab(.add), enter: { [weak c] in c?.scene.select(nil); c?.decorPanelIfBuilt?.showTab(.add) }),
-            Step(title: "Move things about",
-                 text: "Click anything in the tank to pick it. Drag it to move it; drag a corner to make it bigger or smaller. Pieces click together where they meet — hold ⌥ to place something freely.",
+            Step(title: "Move things",
+                 text: "Click something in the tank to pick it. Drag to move it, or drag a corner to resize it. Pieces snap together where they meet; hold ⌥ to place something freely.",
                  symbol: "hand.point.up.left.fill", target: glass, enter: { [weak c] in c?.pickSomethingToShow() }),
             Step(title: "Change what you picked",
-                 text: "What you’ve picked shows down here: flip it, make another, put it in front of your spider or behind it, or take it out.",
+                 text: "The buttons down here change whatever you’ve picked, including whether it sits in front of your spider or behind it.",
                  symbol: "slider.horizontal.3", target: { [weak c] in rect(c?.decorPanelIfBuilt?.inspectorView) },
                  enter: { [weak c] in c?.pickSomethingToShow() }),
             Step(title: "Scenery",
-                 text: "The backdrop behind the glass — a forest, a desert, a beach… Everything in the tank stays where it is.",
+                 text: "Change the backdrop behind the glass. Everything in the tank stays put.",
                  symbol: "photo.fill", target: tab(.scenery), enter: { [weak c] in c?.scene.select(nil); c?.decorPanelIfBuilt?.showTab(.scenery) }),
             Step(title: "My Habitats",
-                 text: "Save the tank as it is, and come back to it whenever you like — have a few, and swap between them. Or start afresh from a ready-made one.",
+                 text: "Save the tank as it is and come back to it later. You can also start from a ready-made one.",
                  symbol: "square.stack.fill", target: tab(.habitats), enter: { [weak c] in c?.decorPanelIfBuilt?.showTab(.habitats) }),
             Step(title: "Changed your mind?",
-                 text: "Undo takes anything back (⌘Z).",
+                 text: "Undo takes back any change (⌘Z).",
                  symbol: "arrow.uturn.backward", target: { [weak c] in rect(c?.decorPanelIfBuilt?.undoView) }),
             Step(title: "All done?",
-                 text: "Click Done when you’re happy. The tank keeps itself just as you leave it.",
+                 text: "Click Done to stop decorating.",
                  symbol: "checkmark", target: { [weak c] in rect(c?.decorateButton) },
                  enter: { [weak c] in c?.decorPanelIfBuilt?.showTab(.add) }),
         ]
@@ -183,7 +183,10 @@ final class HabitatTour: NSObject {
     var stepCount: Int { steps.count }
     var overlayWindow: NSWindow { overlay }
 
+    private var finished = false
     func finish() {
+        guard !finished else { return }
+        finished = true
         UserDefaults.standard.set(true, forKey: kind == .tank ? HabitatTour.seenKey : HabitatTour.decoratingSeenKey)
         if kind == .decorating { controller?.scene.select(nil); controller?.decorPanelIfBuilt?.showTab(.add) }
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -351,7 +354,11 @@ final class TourView: NSView {
             dimPath.addRoundedRect(in: r, cornerWidth: radius, cornerHeight: radius)
             ringPath = CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
         } else {
-            ringPath = CGPath(rect: CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0), transform: nil)
+            // A tiny rounded hole (a zero radius would collapse to a plain rectangle, and
+            // paths with different element types can't morph).
+            let none = CGRect(x: bounds.midX, y: bounds.midY, width: 0.01, height: 0.01)
+            dimPath.addRoundedRect(in: none, cornerWidth: 0.005, cornerHeight: 0.005)
+            ringPath = CGPath(roundedRect: none, cornerWidth: 0.005, cornerHeight: 0.005, transform: nil)
         }
         CATransaction.begin()
         if animated {

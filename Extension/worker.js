@@ -6,7 +6,9 @@
 //
 // The app says whether it is climbing at all, and which sites to keep out
 // of: a page on one of those is never asked for anything. Nothing is sent
-// anywhere but the app, and nothing a page says is kept here.
+// anywhere but the app, and nothing a page says is kept here. A line
+// counts as the app's only once it has sent its config; anything on a
+// port that stays quiet is dropped and the next port tried.
 
 const PORTS = [47219, 47220, 47221];
 let socket = null;
@@ -36,14 +38,23 @@ function connect() {
   }
   socket = ws;
   ws.onopen = () => {
-    open = true;
-    lastState = "";
-    send({ type: "hello", v: 2, version: chrome.runtime.getManifest().version });
+    // Say hello, but hold everything else until the app's config comes back.
+    try { ws.send(JSON.stringify({ type: "hello", v: 2, version: chrome.runtime.getManifest().version })); } catch (e) {}
+    setTimeout(() => {
+      if (socket !== ws || open) return;
+      // Something answered but is not the app: leave it, try the next port.
+      ws.onclose = null;
+      try { ws.close(); } catch (e) {}
+      socket = null;
+      portIndex = (portIndex + 1) % PORTS.length;
+      if (portIndex !== 0) connect(); else retry();
+    }, 1000);
   };
   ws.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch (err) { return; }
     if (m.type === "config") {
+      if (!open) { open = true; lastState = ""; }
       config = { on: !!m.on, blocked: Array.isArray(m.blocked) ? m.blocked.map((s) => String(s).toLowerCase()) : [] };
       choose();
     } else if (m.type === "reload") {

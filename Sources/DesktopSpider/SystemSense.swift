@@ -35,6 +35,15 @@ final class SystemSense {
     private var lowPowerObserver: NSObjectProtocol?
     private var weatherTimer: Timer?
     private var place: (lat: Double, lon: Double, at: Date)?
+    /// Bumped whenever weather sensing starts or stops, so a look-up still
+    /// in flight from before is let go.
+    private var weatherRun = 0
+    /// The last time a forecast came back, and whether the outside has been
+    /// reset to neutral since (when no forecast has come for a long while).
+    private var lastForecast: Date?
+    private var wentStale = false
+    /// The brightness the last time anyone was at the Mac and it was settled.
+    private var awakeBrightness: Float?
 
     /// SPIDER_RAIN=1 pretends it is raining, without asking anyone.
     private let fakeRain = ProcessInfo.processInfo.environment["SPIDER_RAIN"] == "1"
@@ -59,13 +68,13 @@ final class SystemSense {
             guard let ctx else { return }
             Unmanaged<SystemSense>.fromOpaque(ctx).takeUnretainedValue().powerChanged()
         }, me)?.takeRetainedValue() {
-            CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+            CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
             powerSource = src
         }
     }
 
     func stopPower() {
-        if let src = powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .defaultMode) }
+        if let src = powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
         powerSource = nil
         if let o = lowPowerObserver { NotificationCenter.default.removeObserver(o) }
         lowPowerObserver = nil
@@ -221,15 +230,20 @@ final class SystemSense {
         guard let get = SystemSense.getBrightness, let display = SystemSense.builtInDisplay() else { return }
         var b: Float = 0
         guard get(display, &b) == 0 else { return }
-        defer { brightness = b }
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: SystemSense.anyInput)
         let now = CACurrentMediaTime()
         if idle > 15 { awayAt = now }
+        defer {
+            brightness = b
+            // Not while it is dimmed, or just undimmed: that is not the level.
+            if idle <= 15 && now - awayAt >= 3 { awakeBrightness = b }
+        }
         let awayJustNow = now - awayAt < 3
         guard let was = brightness, abs(b - was) > 0.04 else { return }
         // The display dimming after a while untouched, and brightening
         // again the moment you are back, are not anything happening.
-        if awayJustNow { return }
+        // But a step away from the level it had before the dimming is a key.
+        if idle > 15 || (awayJustNow && (awakeBrightness.map { abs(b - $0) <= 0.04 } ?? true)) { return }
         onCommotion?(b > was ? .brighter : .dimmer)
     }
 
@@ -240,6 +254,7 @@ final class SystemSense {
     /// and is asked for again every few hours.
     func startWeather() {
         guard weatherTimer == nil else { return }
+        weatherRun += 1
         checkWeather()
         let t = Timer(timeInterval: 20 * 60, repeats: true) { [weak self] _ in self?.checkWeather() }
         t.tolerance = 120
@@ -250,6 +265,7 @@ final class SystemSense {
     func stopWeather() {
         weatherTimer?.invalidate()
         weatherTimer = nil
+        weatherRun += 1
         setRaining(false)
     }
 
@@ -269,8 +285,9 @@ final class SystemSense {
             fetchRain(lat: p.lat, lon: p.lon)
             return
         }
+        let run = weatherRun
         locate(from: SystemSense.locators) { [weak self] lat, lon in
-            guard let self else { return }
+            guard let self, self.weatherRun == run else { return }
             self.place = (lat, lon, Date())
             self.fetchRain(lat: lat, lon: lon)
         }
@@ -294,15 +311,28 @@ final class SystemSense {
         // A tenth of a degree (a few miles) is plenty for rain.
         let q = String(format: "latitude=%.1f&longitude=%.1f", lat, lon)
         guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?\(q)&current=precipitation,weather_code,wind_speed_10m,is_day,temperature_2m") else { return }
+        let run = weatherRun
         fetchJSON(url) { [weak self] json in
-            guard let cur = json?["current"] as? [String: Any] else { return }
+            guard let self, self.weatherRun == run else { return }
+            guard let cur = json?["current"] as? [String: Any] else {
+                // No forecast for over an hour and a half: stop believing the old one.
+                if !self.wentStale, let t = self.lastForecast, Date().timeIntervalSince(t) > 90 * 60 {
+                    self.wentStale = true
+                    self.setRaining(false)
+                    let h = Calendar.current.component(.hour, from: Date())
+                    self.onOutside?(0, 0, (6..<18).contains(h), nil)
+                }
+                return
+            }
+            self.lastForecast = Date()
+            self.wentStale = false
             let code = Int(SystemSense.number(cur["weather_code"]) ?? 0)
             let mm = SystemSense.number(cur["precipitation"]) ?? 0
-            self?.onOutside?(code, SystemSense.number(cur["wind_speed_10m"]) ?? 0,
+            self.onOutside?(code, SystemSense.number(cur["wind_speed_10m"]) ?? 0,
                              (SystemSense.number(cur["is_day"]) ?? 1) != 0, SystemSense.number(cur["temperature_2m"]))
             // Drizzle, rain, freezing rain, showers and thunderstorms.
             let wet = (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code)
-            self?.setRaining(wet || (mm > 0.05 && !(71...77).contains(code) && !(85...86).contains(code)))
+            self.setRaining(wet || (mm > 0.05 && !(71...77).contains(code) && !(85...86).contains(code)))
         }
     }
 

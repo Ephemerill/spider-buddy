@@ -140,7 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pausedBeforeWelcome = false
     private var habitat: HabitatController?
     /// Living in the habitat: on its surfaces, drawn inside it.
-    private var inHabitat = false
+    private var inHabitat = false {
+        // Kept as it changes, so a crash or force quit still comes back to the right place.
+        didSet { if inHabitat != oldValue { UserDefaults.standard.set(inHabitat, forKey: "inHabitat") } }
+    }
 
     private var displayLink: Any?
     private var fallbackTimer: Timer?
@@ -236,7 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                   seed: saved / 100)
         }
         if let b = UserDefaults.standard.array(forKey: "confine") as? [Double], b.count == 4 {
-            applyBox(CGRect(x: b[0], y: b[1], width: b[2], height: b[3]))
+            let box = CGRect(x: b[0], y: b[1], width: b[2], height: b[3])
+            // (A box left on a screen that is gone is let go, not kept unseen.)
+            applyBox(AppDelegate.boxIsOnAScreen(box) ? box : nil)
         }
         if hidden {
             window.orderOut(nil)
@@ -296,7 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The rim of a taken screen is a different set of edges: the
             // spider re-reads its footing from where it stands rather than
             // carrying its place over by index and jumping.
-            if self.cinemaScreens != cinemaWas || self.zoomedScreens != zoomedWas {
+            if self.cinemaScreens != cinemaWas || self.zoomedScreens != zoomedWas || self.footingAfterPoll > 0 {
+                self.footingAfterPoll = max(0, self.footingAfterPoll - 1)
                 for s in self.allSpiders { s.surfacesRestructured() }
                 if self.cinemaLog {
                     fputs("cinema: \(self.cinemaScreens.isEmpty ? "over" : "\(self.cinemaScreens)")\(self.zoomedScreens.isEmpty ? "" : " zoomed \(self.zoomedScreens)") — \(self.spider.debugState)\n", stderr)
@@ -1011,6 +1017,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return union.isNull ? CGRect(x: 0, y: 0, width: 1440, height: 900) : union
     }
 
+    /// How many of the tracker's next looks the spiders re-read their
+    /// footing after (a screen change: two when a look was already under
+    /// way, measured against the screens as they were).
+    private var footingAfterPoll = 0
+
+    /// A confine box with a meaningful part of it on some screen.
+    private static func boxIsOnAScreen(_ box: CGRect) -> Bool {
+        NSScreen.screens.contains { s in
+            let i = s.visibleFrame.intersection(box)
+            return !i.isNull && i.width >= 40 && i.height >= 40
+        }
+    }
+
     @objc private func screensChanged() {
         let frame = worldFrame()
         silkWindow.setFrame(frame, display: false)
@@ -1027,8 +1046,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (Where the Dock is now comes with the next look at the windows,
         // asked for straight away: see `SurfaceMap.dockStrips`.)
         map.rebuild(windows: [], cinema: cinemaScreens, zoomed: zoomedScreens, docks: map.dockRects)
+        // The spiders re-read their footing once the windows are back (in
+        // the tracker's update), not now against a map with none.
+        footingAfterPoll = tracker.isLooking ? 2 : 1
         tracker.pollNow()
-        for s in allSpiders { s.surfacesRestructured() }
+        if let b = UserDefaults.standard.array(forKey: "confine") as? [Double], b.count == 4,
+           !AppDelegate.boxIsOnAScreen(CGRect(x: b[0], y: b[1], width: b[2], height: b[3])) { applyBox(nil) }
         spider.refitHammock()
         restartClockIfItsScreenWentAway()
     }
@@ -1320,7 +1343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let r = spriteSide / 2
         let sprite = CGRect(x: pose.pos.x - r, y: pose.pos.y - r, width: r * 2, height: r * 2)
-        let inStrip = !inHabitat && (NSScreen.screens.contains { s in
+        let inStrip = (!inHabitat || spider.isHeld) && (NSScreen.screens.contains { s in
             let bar = s.frame.maxY - s.visibleFrame.maxY
             guard bar > 12 else { return false }
             return sprite.intersects(CGRect(x: s.frame.minX, y: s.frame.maxY - bar, width: s.frame.width, height: bar))
@@ -1372,7 +1395,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             nextVisitAt = now + visitGap
             if visitors.count < Visitor.most, !inHabitat, !tankOpen, !awaitingEntrance, !spider.makingEntrance,
                !spider.config.paused, filmScreens.isEmpty {
+                inviteWaiting = false
                 arriveVisitor()
+            } else if inviteWaiting, visitors.count < Visitor.most {
+                nextVisitAt = now + 3   // an invitation waits for the way to clear
+            } else {
+                inviteWaiting = false
             }
         }
         var moved = false
@@ -1481,7 +1509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ask {
                 let alert = NSAlert()
                 alert.messageText = "Let other spiders visit?"
-                alert.informativeText = "Now and then a spider will drop by to play with \(spider.name.isEmpty ? "yours" : spider.name) for a few minutes — up to \(Visitor.most) at once.\n\nEvery spider is animated sixty times a second, so each visitor uses a lot more CPU and battery. With several about, your Mac may run warm and its fans may come on."
+                alert.informativeText = "Now and then a spider will drop by to play with \(spider.name.isEmpty ? "your spider" : spider.name) for a while, up to \(Visitor.most) at once.\n\nEach visitor uses a lot more CPU and battery. With several about, your Mac may get warm and its fans may come on."
                 alert.alertStyle = .warning
                 alert.addButton(withTitle: "Let Them Visit")
                 alert.addButton(withTitle: "Cancel")
@@ -1500,7 +1528,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshMenu()
     }
 
+    private var inviteWaiting = false
+
     @objc private func inviteVisitor() {
+        inviteWaiting = true
         nextVisitAt = 0
     }
 
@@ -1606,7 +1637,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var lastSurroundingsSample: CFTimeInterval = 0
     /// The wallpaper of each screen, shrunk to a thumbnail to sample from.
-    private var wallpaperCache: [String: CGImage] = [:]
+    private var wallpaperCache: [String: (image: CGImage, modified: Date?)] = [:]
 
     /// A colour seen once that is well away from the one it is wearing:
     /// taken on only if the next look sees it too, so walking past a
@@ -1677,13 +1708,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fill = (options[.fillColor] as? NSColor).map { RGB($0.usingColorSpace(.deviceRGB) ?? $0) }
         guard let url = ws.desktopImageURL(for: screen) else { return fill }
         let img: CGImage
-        if let cached = wallpaperCache[url.path] {
-            img = cached
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let cached = wallpaperCache[url.path], cached.modified == modified {
+            img = cached.image
         } else {
             guard let full = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
                   let small = AppDelegate.shrink(full, toWidth: 320) else { return fill }
             if wallpaperCache.count > 8 { wallpaperCache.removeAll() }
-            wallpaperCache[url.path] = small
+            wallpaperCache[url.path] = (small, modified)
             img = small
         }
         // Where the point falls in the picture. Stretched to the screen's
@@ -1952,8 +1984,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dest = extensionFolder
         let fm = FileManager.default
         try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? fm.removeItem(at: dest)
-        return (try? fm.copyItem(at: bundled, to: dest)) != nil
+        // Copied beside it and swapped in, so the working copy survives a failed copy.
+        let tmp = dest.deletingLastPathComponent().appendingPathComponent(dest.lastPathComponent + ".new")
+        try? fm.removeItem(at: tmp)
+        guard (try? fm.copyItem(at: bundled, to: tmp)) != nil else { try? fm.removeItem(at: tmp); return false }
+        if fm.fileExists(atPath: dest.path) {
+            if (try? fm.replaceItemAt(dest, withItemAt: tmp)) != nil { return true }
+            try? fm.removeItem(at: tmp)
+            return false
+        }
+        if (try? fm.moveItem(at: tmp, to: dest)) != nil { return true }
+        try? fm.removeItem(at: tmp)
+        return false
     }
 
     /// The extension as a browser has it loaded (if one has) is a copy of
@@ -1996,13 +2038,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "Add the \(AppInfo.name) extension to \(browser.name)"
         alert.informativeText = """
-            With it, \(spider.name.isEmpty ? "your spider" : spider.name) can climb about on the pages you look at — along the cards, bars, pictures and buttons on them — and rides along as you scroll.
+            With it, \(spider.name.isEmpty ? "your spider" : spider.name) can climb about on the pages you visit and ride along as you scroll.
 
-            1. In \(browser.name), go to \(browser.address) — it's on your clipboard, so paste it into the address bar.
+            1. In \(browser.name), paste \(browser.address) into the address bar. It's already on your clipboard.
             2. Turn on Developer mode (top right).
-            3. Click Load unpacked, and choose the "Browser Extension" folder just shown in the Finder.
+            3. Click Load unpacked and choose the "Browser Extension" folder shown in the Finder.
 
-            Pages already open need reloading once. The extension only ever tells this app where things are on the page you're looking at, how far you've scrolled, and which site it is (so the sites you say to keep out of are kept out of). Nothing on a page is read, and nothing goes anywhere but this Mac.
+            Reload any pages that are already open. The extension only tells this app where things are on the page, how far you've scrolled, and which site it is (so it can honour your Keep Out list). Nothing on a page is read, and nothing leaves this Mac.
             """
         alert.addButton(withTitle: "OK")
         alert.runModal()
@@ -2267,7 +2309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         add(menu, "Bring \(name) to the Middle", #selector(teleportToMiddle))
-        add(menu, "Reset Everything", #selector(resetEverything))
+        add(menu, "Restart \(AppInfo.name)", #selector(resetEverything))
         menu.addItem(.separator())
         add(menu, "Quit \(AppInfo.name)", #selector(quit), key: "q")
         return menu
@@ -2345,7 +2387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 symbol: { [unowned self] in hidden ? "eye" : "eye.slash" }) { [unowned self] in toggleHidden() },
                     PanelButton("To the Middle", symbol: "scope") { [unowned self] in teleportToMiddle() },
                 ]),
-                .toggle("Pause", help: "It stays just where it is until you unpause it.",
+                .toggle("Pause",
                         get: { [unowned self] in spider.config.paused }, set: { [unowned self] _ in togglePause() }),
             ]),
             PanelSection(title: "Size", rows: [
@@ -2364,20 +2406,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         set: { [unowned self] i in setEnergy(level: AppDelegate.energyLevels[i].1) }),
             ]),
             PanelSection(title: "Growing Up", rows: [
-                .toggle("Learn From Experience", help: "It remembers how things go — petting, play, frights, good hunts, time on its own — and its personality drifts a little with them, always close to what you set in the Studio. Nothing is needed of you. Off, it's exactly as the Studio made it.",
+                .toggle("Learn From Experience", help: "It changes a little with what happens to it.",
                         info: """
-                            It remembers how things go: being stroked and said hello to, your company and its time alone, being carried or flung, frights, games, meals and hunts, and the spots where it settles.
+                            It remembers things like petting, play, frights and good hunts. The feeling from each one passes within the hour. The lesson builds over days and fades unless it happens again.
 
-                            Each memory has a feeling that passes within the hour, and a lesson that builds slowly over days and fades unless it happens again.
+                            Its personality never moves more than a fifth of the way from what you set in the Studio, and your Studio settings stay as you left them. A shy spider that's stroked often grows easier with you but stays shy.
 
-                            Together they nudge its personality a little — never more than a fifth of the way from what you set in the Studio, which stays just as you left it. A shy spider stroked often grows easier with you but stays shy. A run of frights leaves it warier for a while. Good hunts make it surer of itself, time on its own makes it more of an explorer, and favourite spots draw it back.
-
-                            Nothing is needed of you: left be, it never sulks or suffers — it just grows a bit more independent. Turn this off and it's exactly as the Studio made it; what it remembers is kept for if you turn it back on. Forget It All starts it afresh.
+                            Turned off, it's exactly as the Studio made it. Its memories are kept for when you turn this back on, and Forget It All starts it afresh.
                             """,
                         get: { [unowned self] in learns }, set: { [unowned self] _ in toggleLearning() }),
                 .status { [unowned self] in
                     // (Pictured in the welcome, it tells nothing of anyone's spider.)
-                    if generic { return "Its personality drifts a little with how things go, always close to what you set in the Studio." }
+                    if generic { return "Its personality shifts a little with what happens to it." }
                     guard learns, let m = memory else { return "\(name) is just as the Studio made it." }
                     return m.summary(name: name, base: spider.basePersonality)
                 },
@@ -2388,7 +2428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         let feed = PanelPage(title: "Feed", symbol: "fork.knife", sections: [
             PanelSection(title: "Let Something Loose", rows: [
-                .note("It hunts down whatever you let go on the desktop, each its own way — and you can pick them up and move them about yourself."),
+                .note("It hunts whatever you let loose. You can also pick them up and move them."),
                 .buttons(PreyKind.allCases.map { kind in
                     PanelButton("A \(kind.label)", symbol: AppDelegate.preySymbol(kind),
                                 enabled: { [unowned self] in canFeed }) { [unowned self] in release(kind) }
@@ -2400,19 +2440,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ]),
             PanelSection(title: "Wildlife", rows: [
                 .toggle("Let Creatures Wander In",
-                        help: "Once in a while, unasked, something finds its way onto the desktop: a moth, a beetle, a little line of ants. It has to spot them before it can hunt them, and they don't stay forever.",
+                        help: "Now and then a moth, beetle or other creature turns up on the desktop for it to hunt.",
                         get: { [unowned self] in wildOn }, set: { [unowned self] on in if on != wildOn { toggleWildlife() } }),
-                .slider("How Often They Come", low: "Rarely", high: "Now and Then",
+                .slider("How Often They Come", low: "Rarely", high: "Often",
                         get: { [unowned self] in wildFrequency }, set: { [unowned self] v in setWildFrequency(v) },
                         enabled: { [unowned self] in wildOn }),
                 .status { [unowned self] in
                     guard wildOn else { return "Only what you let loose." }
                     let n = spider.prey.filter { $0.wild && $0.state == .loose }.count
                     let mins = Int(5400 * pow(600.0 / 5400, wildFrequency) / 60)
-                    return n > 0 ? "Something has wandered in." : "About one every \(mins) minutes or so. Moths come out at night, worms in the rain."
+                    return n > 0 ? "Something has wandered in." : "About one every \(mins) minutes."
                 },
                 .toggle("Creatures Live in the Habitat",
-                        help: "In the habitat, now and then something comes in on its own — what, and where, depends on what's in there: flies to flowers, mosquitoes to water, beetles and ants under bark and in leaf litter, crickets in the dark, worms in the damp after rain, moths to a light after dark.",
+                        help: "Creatures turn up in the habitat now and then, depending on what's in it: flies come to flowers, mosquitoes to water.",
                         get: { [unowned self] in tankWildOn }, set: { [unowned self] on in if on != tankWildOn { toggleTankWildlife() } }),
             ]),
             PanelSection(title: "Appetite", rows: [
@@ -2423,29 +2463,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         let behavior = PanelPage(title: "Behavior", symbol: "slider.horizontal.3", sections: [
             PanelSection(title: "The Pointer", rows: [
-                .toggle("Watch the Cursor", help: "It notices the pointer and keeps its eyes on it: its head and body turn to follow it about, and it stops to look.",
+                .toggle("Watch the Cursor",
                         get: { [unowned self] in spider.config.followCursor }, set: { [unowned self] _ in toggleFollow() }),
-                .toggle("Come to the Cursor", help: "It goes over to see a pointer resting nearby — along its ledge, or down a line from the top of a window to one below. If it can't get any nearer, it soon loses interest.",
+                .toggle("Come to the Cursor", help: "It comes over when the pointer rests nearby.",
                         get: { [unowned self] in spider.config.approachCursor }, set: { [unowned self] _ in toggleApproach() }),
-                .toggle("Pounce on the Cursor", help: "Wiggle the pointer near it for long enough and it stalks it, pounces and hangs on.",
+                .toggle("Pounce on the Cursor", help: "Wiggle the pointer near it for a while and it stalks, pounces and hangs on. Turn on Watch the Cursor first.",
                         get: { [unowned self] in spider.config.pounceOnCursor }, set: { [unowned self] _ in togglePounce() },
                         enabled: { [unowned self] in spider.config.followCursor }),
-                .toggle("Click to Pick Up", help: "Click it to say hello, drag it about and throw it. Off, clicks go straight through it.",
+                .toggle("Click to Pick Up", help: "Click it to say hello, or drag and throw it. Off, clicks go through it.",
                         get: { [unowned self] in interactive }, set: { [unowned self] _ in toggleInteractive() }),
             ]),
             PanelSection(title: "The Desktop", rows: [
-                .toggle("Stand on Widgets", help: "It climbs onto the widgets on your desktop and gets about on them as it does on windows: along the top, round the corners, down the sides and underneath. A window in front of a widget hides it from the spider too.",
+                .toggle("Stand on Widgets",
                         get: { [unowned self] in standsOnWidgets }, set: { [unowned self] on in if on != standsOnWidgets { setStandsOnWidgets(on) } }),
-                .toggle("Theater Mode", help: "When an app fills the screen — a video, most likely — it settles at the edge of the screen and watches with you: no leaping, silk, hunting or games until the show is over. Off, it carries on as usual around the edges of a full-screen app.",
+                .toggle("Theater Mode", help: "When an app goes full screen, it settles at the edge to watch with you and skips leaping, silk, hunting and games until full screen ends.",
                         get: { [unowned self] in theaterMode }, set: { [unowned self] on in if on != theaterMode { setTheaterMode(on) } }),
             ]),
             PanelSection(title: "Silk", rows: [
-                .toggle("Shoot Webs", help: "Lines to swing on, drop down and climb up.",
+                .toggle("Shoot Webs",
                         get: { [unowned self] in spider.config.webs }, set: { [unowned self] _ in toggleWebs() }),
-                .toggle("Build Hammocks", help: "Now and then it spins a hammock in a top corner of the screen and naps in it.",
+                .toggle("Build Hammocks",
                         get: { [unowned self] in spider.config.hammocks }, set: { [unowned self] _ in toggleHammocks() }),
                 .status { [unowned self] in
-                    spider.hasHammock ? "\(name) has a hammock in the corner of the screen."
+                    spider.hasHammock ? "\(name) has a hammock in a top corner of the screen."
                         : spider.hasAnyHammock ? "\(name) is still spinning its hammock."
                         : spider.config.hammocks ? "No hammock yet." : "Turn on Build Hammocks for one."
                 },
@@ -2457,7 +2497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ]),
             ]),
             PanelSection(title: "Traces", rows: [
-                .toggle("Leave Traces", help: "It leaves its mark about the desktop: silk strands between the ledges it leaps and drops between, little webs in corners, what's left of its meals, a toy hauled off on a line. Only ever drawn over the desktop — nothing of yours is touched — and it all fades away on its own.",
+                .toggle("Leave Traces", help: "It leaves silk strands, little webs and leftovers about the desktop. They're only drawn on screen and fade on their own.",
                         get: { [unowned self] in leavesTraces }, set: { [unowned self] on in setLeavesTraces(on) }),
                 .slider("Most at Once", low: "A Few", high: "Unlimited",
                         get: { [unowned self] in traceLimitSetting }, set: { [unowned self] v in setTraceLimit(v) },
@@ -2465,13 +2505,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .status { [unowned self] in
                     guard leavesTraces else { return "\(name) leaves nothing behind." }
                     let most = AppDelegate.traceLimit(for: traceLimitSetting).map { "Up to \($0) at once; the oldest fade first." }
-                        ?? "No limit: everything stays until it fades on its own."
+                        ?? "No limit: each one stays until it fades."
                     let strands = traces.strands.filter { $0.kind != .free }.count, webs = traces.webs.count, bits = traces.leftovers.count
                     var parts: [String] = []
                     if strands > 0 { parts.append(strands == 1 ? "a strand of silk" : "\(strands) strands of silk") }
                     if webs > 0 { parts.append(webs == 1 ? "a little web" : "\(webs) little webs") }
                     if bits > 0 { parts.append(bits == 1 ? "some leftovers" : "leftovers from \(bits) meals") }
-                    guard !parts.isEmpty else { return "\(most) Nothing about just now." }
+                    guard !parts.isEmpty else { return "\(most) Nothing out there right now." }
                     let list = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
                     return "\(most) Out there: \(list)."
                 },
@@ -2500,19 +2540,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }),
                 .status { [unowned self] in
                     switch handToy {
-                    case nil: return "Pick one to play with it."
-                    case .laser?: return "The red dot is on your pointer: it chases it wherever you take it. Right-click or press Esc to put it away."
-                    case .toy(.feather)?: return "The feather dangles on its string from your pointer: wave it about for it to leap at. Right-click or press Esc to put it away."
+                    case nil: return "Pick a toy to play with."
+                    case .laser?: return "\(name) chases the red dot on your pointer. Right-click or press Esc to put the dot away."
+                    case .toy(.feather)?: return "Wave the feather on your pointer and \(name) leaps for it. Right-click or press Esc to put it away."
                     case .toy(let kind)? where holdingToy:
-                        return "The \(kind.label.lowercased()) is in your hand: take it where you want it and click to put it down, or drag and flick to throw it. Right-click or press Esc to put it away."
+                        return "The \(kind.label.lowercased()) is on your pointer. Click to put it down, or drag and flick to throw it. Right-click or press Esc to put it away."
                     case .toy(let kind)?:
-                        return "Drag the \(kind.label.lowercased()) to throw it again or click it to poke it, or press its button to pick it back up. Right-click it to put it away."
+                        return "Drag the \(kind.label.lowercased()) to throw it, click to poke it, or press its button to pick it up again. Right-click it to put it away."
                     }
                 },
                 .buttons([
                     PanelButton("Put Away", symbol: "tray.and.arrow.down", shown: { [unowned self] in handToy != nil }) { [unowned self] in putAway() },
                 ]),
-                .toggle("Bell Sound", help: "The bell tinkles out loud — quietly — when it's knocked or shaken. Off, you only see it jingle.",
+                .toggle("Bell Sound", help: "The bell toy rings softly when it's knocked or shaken.",
                         get: { [unowned self] in toySounds }, set: { [unowned self] on in toySounds = on; saveSettings() }),
             ]),
             PanelSection(title: "Places", rows: [
@@ -2525,28 +2565,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         let mac = PanelPage(title: "Your Mac", symbol: "laptopcomputer", sections: [
             PanelSection(title: nil, rows: [
-                .toggle("Low Power Mode", help: "Sleepy and slow, drawing half as many frames, so it uses less power itself. It follows your Mac's Low Power Mode, but you can put it in or take it out yourself.",
+                .toggle("Low Power Mode", help: "Sleepier and slower, at half the frame rate, so it uses less power.",
                         get: { [unowned self] in lowPower }, set: { [unowned self] on in setLowPower(on) }),
-                .toggle("Feel the Battery", help: "When your Mac goes into Low Power Mode, so does it. Plugging in the charger perks it right up.",
+                .toggle("Feel the Battery", help: "It goes into Low Power Mode when your Mac does. Plugging in the charger perks it up.",
                         get: { [unowned self] in feelsPower }, set: { [unowned self] _ in toggleFeelPower() }),
-                .toggle("Notice the Weather", help: "When it rains where you are, rain is on its mind. It checks every twenty minutes, from Open-Meteo, going by roughly where your internet connection is (GeoJS).",
+                .toggle("Notice the Weather", help: "It knows when it rains where you are. It checks Open-Meteo every twenty minutes, using your rough location from your internet connection (GeoJS).",
                         get: { [unowned self] in feelsWeather }, set: { [unowned self] _ in toggleFeelWeather() }),
-                .toggle("Notice Pop-ups", help: "A notification sliding in makes it jump — right up in the air, if it is on top of something — and stare at it. Turn the volume or brightness up or down and it looks up to see. Nothing in a notification is read.",
+                .toggle("Notice Pop-ups", help: "It jumps and stares when a notification slides in, and looks up when you change the volume or brightness. It never reads what a notification says.",
                         get: { [unowned self] in feelsCommotion }, set: { [unowned self] _ in toggleFeelCommotion() }),
                 .toggle("Dance to Music", help: Ears.supported
-                        ? "When an app plays music with a beat, it hears it and dances along, in time. It only listens while something is playing, and only for the beat: nothing is recorded or kept. The first time, macOS asks whether it may listen to your Mac's sound."
-                        : "Dancing along to music needs macOS 14.2 or later.",
+                        ? "It dances in time when an app plays music with a beat. It only listens for the beat while something is playing, and nothing is recorded or kept. The first time, macOS asks whether it may listen to your Mac's sound."
+                        : "Needs macOS 14.2 or later.",
                         get: { [unowned self] in dancesToMusic && Ears.supported }, set: { [unowned self] _ in toggleDanceToMusic() },
                         enabled: { Ears.supported }),
-                .toggle("Rain on the Screen", help: "Faint streaks of rain across the desktop while it rains. Never over a full-screen app or in Low Power Mode.",
+                .toggle("Rain on the Screen", help: "Faint rain streaks on the desktop while it rains where you are. Not shown over full-screen apps or in Low Power Mode.",
                         get: { [unowned self] in showsRain }, set: { [unowned self] _ in toggleShowRain() },
                         enabled: { [unowned self] in feelsWeather }),
                 .status { [unowned self] in
                     let power: String?
                     switch (powerOverride, macLowPower) {
-                    case (true?, false): power = "Low Power Mode, by your say-so: \(name) is feeling sleepy."
+                    case (true?, false): power = "You put \(name) in Low Power Mode, so it's feeling sleepy."
                     case (false?, _): power = "Your Mac is in Low Power Mode, but \(name) is at full speed."
-                    case (_, true): power = "Low Power Mode: \(name) is feeling sleepy."
+                    case (_, true): power = "Your Mac is in Low Power Mode, so \(name) is feeling sleepy."
                     default: power = nil
                     }
                     let rain = feelsWeather && sense.raining ? "It's raining where you are." : nil
@@ -2559,16 +2599,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     default: music = nil
                     }
                     let said = [power, rain, music].compactMap { $0 }.joined(separator: " ")
-                    return said.isEmpty ? "Nothing to report." : said
+                    return said
                 },
             ]),
             PanelSection(title: "Inside Apps", rows: [
                 .toggle("Climb Inside Apps",
-                        help: "It climbs about inside your windows too: along the cards, bars, pictures and buttons on a web page, the panes and rows of an app — riding along when you scroll. Browsers need the \(AppInfo.name) extension; other apps are read through Accessibility. Where things are is all it learns: nothing in a window is read, kept or sent anywhere.",
+                        help: "It climbs on things inside your windows too, like the cards and buttons on a web page, and rides along when you scroll. Browsers need the \(AppInfo.name) extension; other apps need Accessibility access. It only learns where things are: nothing in a window is read, kept or sent anywhere.",
                         get: { [unowned self] in climbsPages }, set: { [unowned self] on in if on != climbsPages { setClimbsPages(on) } }),
                 .status { [unowned self] in
                     guard climbsPages else { return "\(name) keeps to the edges of your windows." }
-                    var said = [pageWatch.summary ?? "Nothing in front to climb inside just now."]
+                    var said = [pageWatch.summary ?? "Nothing to climb inside right now."]
                     if pageWatch.extensionConnected {
                         if let b = pageWatch.browserWantingExtension { said.append("\(b.name) doesn't have the extension yet.") }
                     } else if let b = extensionWanted {
@@ -2577,7 +2617,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if !pageWatch.hasLeave {
                         said.append("To climb inside other apps, allow \(AppInfo.name) under System Settings ▸ Privacy & Security ▸ Accessibility.")
                     } else if pageWatch.wantsToSee {
-                        said.append("Allowed Screen Recording too, it keeps to edges you can actually see in other apps (it only looks for edges; no picture is kept).")
+                        said.append("Allow Screen Recording too, and it sticks to the edges you can see in other apps. It only looks for edges and keeps no pictures.")
                     }
                     return said.joined(separator: " ")
                 },
@@ -2618,14 +2658,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         let app = PanelPage(title: "App", symbol: "gearshape", sections: [
             PanelSection(title: nil, rows: [
-                .toggle("Launch at Login", help: "Opens by itself when you log in.",
+                .toggle("Launch at Login",
                         get: { [unowned self] in loginEnabled }, set: { [unowned self] _ in toggleLogin() }),
             ]),
             PanelSection(title: "Updates", rows: [
-                .toggle("Check Automatically", help: "Looks for a new version once a day.",
+                .toggle("Check Automatically",
                         get: { [unowned self] in updater.checksAutomatically },
                         set: { [unowned self] on in updater.checksAutomatically = on }),
-                .toggle("Install Automatically", help: "Downloads new versions quietly and puts them in the next time the app quits.",
+                .toggle("Install Automatically", help: "Downloads updates in the background and installs them the next time the app quits.",
                         info: nil,
                         get: { [unowned self] in updater.installsAutomatically },
                         set: { [unowned self] on in updater.installsAutomatically = on },
@@ -2640,13 +2680,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if let error = updater.startError {
                         return "Version \(Updater.currentVersion). Updates are off: \(error.localizedDescription)"
                     }
-                    return updater.waiting.map { "Version \(Updater.currentVersion) — \($0) is ready to install." }
+                    return updater.waiting.map { "Version \(Updater.currentVersion). Version \($0) is ready to install." }
                         ?? "Version \(Updater.currentVersion)"
                 },
             ]),
-            PanelSection(title: "Start Over", rows: [
-                .note("Lost it, or something looks stuck? This starts the app afresh. Its looks and settings are kept."),
-                .buttons([PanelButton("Reset Everything", symbol: "arrow.counterclockwise") { [unowned self] in resetEverything() }]),
+            PanelSection(title: "Restart", rows: [
+                .note("Restarts the app, which helps if your spider is lost or stuck. Its looks and your settings are kept."),
+                .buttons([PanelButton("Restart \(AppInfo.name)", symbol: "arrow.counterclockwise") { [unowned self] in resetEverything() }]),
             ]),
             // Hardly ever wanted, so small: two buttons side by side.
             PanelSection(title: "Help", rows: [
@@ -2659,7 +2699,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ]),
             ]),
             PanelSection(title: "Support", rows: [
-                .note("Spider Buddy is completely free and I want to keep it that way. If you enjoy having it around, consider supporting the continued development :)"),
+                .note("Spider Buddy is completely free and I want to keep it that way. If you enjoy having it around, a coffee helps me keep working on it :)"),
                 .buttons([
                     PanelButton("Buy Me a Coffee", symbol: "cup.and.saucer") {
                         NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/ephemeril")!)
@@ -2672,7 +2712,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .toggle("Let Other Spiders Visit",
                         help: "Now and then a spider drops by to play, then heads off again. Up to \(Visitor.most) at once.",
                         get: { [unowned self] in visitorsOn }, set: { [unowned self] on in if on != visitorsOn { toggleVisitors() } }),
-                .note("Now and then a spider drops by to play — hellos, dances, games of tag — then heads off again. They come in all sorts of looks, but aren't yours to dress up."),
             ]),
             PanelSection(title: "Visits", rows: [
                 .slider("How Often They Visit", low: "Rarely", high: "Often",
@@ -2689,11 +2728,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ]),
                 .status { [unowned self] in
                     let n = visitors.filter { !$0.leaving }.count
-                    return n == 0 ? "No one visiting right now." : n == 1 ? "One visitor about." : "\(n) visitors about (\(Visitor.most) at most)."
+                    return n == 0 ? "No one visiting right now." : n == 1 ? "One visitor about." : "\(n) visitors about."
                 },
             ]),
-            PanelSection(title: "A Note on Power", rows: [
-                .note("Each spider is animated sixty times a second, so every visitor uses a lot more CPU and battery. With several about, your Mac may run warm and its fans may come on."),
+            PanelSection(title: "Power", rows: [
+                .note("Each visitor uses a lot more CPU and battery. With several about, your Mac may get warm and its fans may come on."),
             ]),
         ])
         return [home, play, feed, visitorsPage, behavior, mac, app]
@@ -2797,6 +2836,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The tank is open: up, or on its way up.
     private var tankOpen: Bool { habitat.map { $0.window.isVisible || $0.window.isMiniaturized } == true && !tankClosing }
     private var tankClosing = false
+    /// Counts closings, so a fade cut short by re-opening doesn't hide the tank again.
+    private var tankCloseToken = 0
     /// The desktop overlay was put away because it is drawn in the tank.
     private var drawnInTank = false
     /// The user's box, set aside while the tank is open: it goes to the
@@ -2948,6 +2989,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (Put straight into it, it needs its surfaces there now.)
         if restoring, !hc.scene.mapCurrent { hc.scene.rebuildMap(now: true) }
         tankClosing = false
+        tankCloseToken += 1
         closeWhenSeen = nil
         boxWhileInTank = spider.confine
         if spider.confine != nil {
@@ -3013,12 +3055,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateTankEntry(now: CFTimeInterval) {
         guard let hc = habitat, tankOpen, !inHabitat, !spider.isHeld, now >= headInAfter, closeWhenSeen == nil else { return }
         if spider.config.paused {
-            hc.setStatus("\(spiderName) is paused — unpause it to let it climb in")
+            hc.setStatus("Unpause \(spiderName) to let it climb in")
             return
         }
         let glass = hc.scene.glassOnScreen
         let p = spider.worldPos
         if spider.isAirborne {
+            onLineSince = -1
             if glass.insetBy(dx: 10, dy: 10).contains(p.point) { enterThroughGlass(hc) }
             return
         }
@@ -3135,7 +3178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         spider.shiftSpace(by: hc.scene.worldToScreen)
         spider.moveInMidAir(map: map, habitat: false)
         headInAfter = CACurrentMediaTime() + 12
-        habitat?.setStatus("\(spiderName) is out on your desktop — it’ll climb back in")
+        habitat?.setStatus("\(spiderName) is out on your desktop and will climb back in soon")
         refreshMenu()
     }
 
@@ -3171,6 +3214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hc.tour?.finish()
         rememberTankPlace()
         tankClosing = true
+        tankCloseToken += 1
+        let closeToken = tankCloseToken
         if inHabitat {
             inHabitat = false
             spider.shiftSpace(by: hc.scene.worldToScreen)
@@ -3202,6 +3247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calm = false
         refreshMenu()
         let finish = { [weak self] in
+            // (Opened again during the fade: that stands.)
+            guard self?.tankCloseToken == closeToken else { return }
             hc.window.orderOut(nil)
             hc.window.alphaValue = 1
             hc.window.setFrame(f, display: false)
@@ -4884,6 +4931,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 hc.saveHabitatAction()
                 check("Save keeps the changes in it", hc.currentSaved?.changed == false && HabitatLibrary.saved(id: a.id)?.habitat == hc.scene.habitat)
                 hc.undo()
+                // Undo and redo take back which one is in the tank, too.
+                hc.loadSaved(id: b.id)
+                check("another put in the tank", hc.currentSaved?.saved.id == b.id && hc.currentSaved?.changed == false)
+                hc.undo()
+                check("undoing that, the one before is in the tank again", hc.currentSaveID == a.id)
+                hc.redo()
+                check("redoing it, the other is back, unchanged", hc.currentSaved?.saved.id == b.id && hc.currentSaved?.changed == false)
+                hc.clearAll()
+                hc.undo()
+                check("undoing Empty the Tank, it is the saved one again", hc.currentSaved?.saved.id == b.id && hc.currentSaved?.changed == false)
+                hc.loadSaved(id: a.id)
+                hc.undo()
                 // One saved in a smaller world stands in the middle of this one.
                 var small = forest
                 small.world = CGSize(width: world.width - 400, height: world.height)
@@ -5277,6 +5336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let f = inHabitat ? (habitat?.scene.visibleWorld ?? worldFrame()) : spider.confine ?? NSScreen.main?.frame ?? worldFrame()
         if hidden { toggleHidden() }
         spider.config.paused = false
+        saveSettings()
         spider.teleport(to: V2(f.midX, f.midY))
         calmFrames = 0
         calm = false
@@ -5310,9 +5370,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let design = SpiderDesign.load()
         let config = spider.config
         let saved = UserDefaults.standard.integer(forKey: "hammock")
+        let box = boxWhileInTank ?? spider.confine
         spider = Spider(map: map)
         spider.config = config
         spider.config.paused = false
+        saveSettings()
         spider.apply(design: design)
         spider.memory = memory
         spider.knowledge = knowledge
@@ -5322,6 +5384,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         spider.toys = toyBox
         spider.traces = traces
         traces.clear()
+        // (The box, low power and rain are the app's, not the spider's: put them back.)
+        if !tankOpen { spider.confine = box }
+        applyPowerMood()
+        spider.raining = sense.raining
         preyView.spider = spider
         preyView.prey = []
         preyView.refresh()
@@ -5396,6 +5462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         d.personality.energy = clamp(remap(s, 0.45, 2.4, 0, 1), 0, 1)
         spider.apply(design: d)
         d.save()
+        studio?.adopt(spider.design)
         saveSettings()
         refreshMenu()
     }
@@ -5437,6 +5504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             st.onScale = { [weak self] s in
                 guard let self else { return }
                 self.spider.config.scale = s
+                self.toyBox.scale = s
                 self.applyWindowSize()
                 self.saveSettings()
                 self.refreshMenu()
@@ -5454,6 +5522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             studio = st
         }
         studio?.scale = spider.config.scale
+        studio?.adopt(spider.design)
         studio?.show()
     }
 
@@ -5703,22 +5772,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// change what having it about is like.
     private func welcomeChoices() -> [WelcomeChoice] {
         [
-            WelcomeChoice(title: "Wandering Bugs", detail: "Now and then a moth, a beetle or a trail of ants wanders in for it to hunt.",
+            WelcomeChoice(title: "Wandering Bugs", detail: "Now and then a moth or a trail of ants wanders in for it to hunt.",
                           symbol: "ladybug", get: { [unowned self] in wildOn },
                           set: { [unowned self] on in if on != wildOn { toggleWildlife() } }),
             WelcomeChoice(title: "Visiting Spiders", detail: "Other spiders drop by to play for a while, then head off again.",
                           symbol: "person.2", note: "More spiders on screen use more battery.",
                           get: { [unowned self] in visitorsOn }, set: { [unowned self] on in setVisitors(on, ask: false) }),
-            WelcomeChoice(title: "Traces", detail: "It leaves silk strands, little webs and leftovers about. They fade on their own.",
+            WelcomeChoice(title: "Traces", detail: "It leaves silk, little webs and the remains of its meals around your screen. They fade on their own.",
                           symbol: "scribble.variable", get: { [unowned self] in leavesTraces },
                           set: { [unowned self] on in setLeavesTraces(on) }),
-            WelcomeChoice(title: "Learns as It Goes", detail: "Its personality drifts a little with how you treat it and how its days go.",
+            WelcomeChoice(title: "Learns as It Goes", detail: "Its personality slowly changes with how you treat it and what happens to it.",
                           symbol: "sparkles", get: { [unowned self] in learns },
                           set: { [unowned self] on in if on != learns { toggleLearning() } }),
-            WelcomeChoice(title: "Notices the Weather", detail: "When it rains where you are, it knows. Checks online, by your rough location.",
+            WelcomeChoice(title: "Notices the Weather", detail: "It knows when it's raining where you are. It looks up the weather online using your approximate location.",
                           symbol: "cloud.rain", get: { [unowned self] in feelsWeather },
                           set: { [unowned self] on in if on != feelsWeather { toggleFeelWeather() } }),
-            WelcomeChoice(title: "Open at Login", detail: "It's there waiting for you every time you log in.",
+            WelcomeChoice(title: "Launch at Login", detail: "Starts the spider when you log in.",
                           symbol: "power", get: { [unowned self] in loginEnabled },
                           set: { [unowned self] on in if on != loginEnabled { toggleLogin() } }),
         ]
@@ -5733,8 +5802,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hidden {
             hidden = false
             statusItem.button?.appearsDisabled = false
-            saveSettings()
         }
+        saveSettings()
         window.orderFrontRegardless()
         if hammockShown { hammockWindow.orderFrontRegardless() }
         lastTime = CACurrentMediaTime()
@@ -6023,7 +6092,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !on, ProcessInfo.processInfo.isLowPowerModeEnabled {
             let alert = NSAlert()
             alert.messageText = "Keep \(spider.name.isEmpty ? "your spider" : spider.name) at full speed?"
-            alert.informativeText = "Your Mac is in Low Power Mode to save battery. Out of Low Power Mode, the spider is animated sixty times a second instead of thirty and is up and about far more, so it uses a lot more CPU and battery — and your battery will run down sooner.\n\nIt goes back to following your Mac once Low Power Mode is turned off."
+            alert.informativeText = "Your Mac is in Low Power Mode to save battery. At full speed the spider draws twice as many frames and moves about far more, so it uses a lot more CPU and your battery runs down sooner.\n\nIt follows your Mac again once Low Power Mode is off."
             alert.alertStyle = .warning
             alert.addButton(withTitle: "Use Full Speed")
             alert.addButton(withTitle: "Cancel")
@@ -6099,7 +6168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         d.set(spider.config.pounceOnCursor, forKey: "pounceOnCursor")
         d.set(spider.config.webs, forKey: "webs")
         d.set(spider.config.hammocks, forKey: "hammocks")
-        d.set(spider.config.paused, forKey: "paused")
+        d.set(awaitingEntrance ? pausedBeforeWelcome : spider.config.paused, forKey: "paused")
         d.set(interactive, forKey: "interactive")
         d.set(hidden, forKey: "hidden")
         d.set(feelsPower, forKey: "feelPower")

@@ -121,6 +121,9 @@ final class WindowTracker {
     /// for meanwhile is taken as soon as it is back.
     private var looking = false
     private var lookAgain = false
+    /// Whether a look is under way (its answer measured against the screens
+    /// as they were when it set off).
+    var isLooking: Bool { looking }
 
     private func poll(asked: Bool = false)  {
         if looking { if asked { lookAgain = true }; return }
@@ -231,6 +234,7 @@ final class WindowTracker {
 
     /// How round each window's corners are, measured once per window.
     private var cornerRadii: [CGWindowID: CGFloat] = [:]
+    private var cornerTries: [CGWindowID: Int] = [:]
     /// Whether it may look at the screen, and when that was last asked
     /// (asking is itself a trip to another process).
     private var canSee = false
@@ -250,6 +254,7 @@ final class WindowTracker {
         var budget = 2
         let live = Set(windows.map(\.id))
         cornerRadii = cornerRadii.filter { live.contains($0.key) }
+        cornerTries = cornerTries.filter { live.contains($0.key) }
         return windows.map { w in
             var w = w
             // (A widget's corners are always the same.)
@@ -258,9 +263,18 @@ final class WindowTracker {
                 w.cornerRadius = r
             } else if canSee, budget > 0, let measure = measureCorner {
                 budget -= 1
-                let r = measure(w, primaryTop) ?? SurfaceMap.windowCornerRadius
-                cornerRadii[w.id] = r
-                w.cornerRadius = r
+                if let r = measure(w, primaryTop) {
+                    cornerRadii[w.id] = r
+                    w.cornerRadius = r
+                } else {
+                    // No measurement: the default for now, tried again a
+                    // few times, then kept (a square-cornered window never
+                    // measures).
+                    let tries = (cornerTries[w.id] ?? 0) + 1
+                    cornerTries[w.id] = tries
+                    if tries >= 3 { cornerRadii[w.id] = SurfaceMap.windowCornerRadius }
+                    w.cornerRadius = SurfaceMap.windowCornerRadius
+                }
             }
             return w
         }
@@ -275,36 +289,50 @@ final class WindowTracker {
     /// keep invisible layer-0 windows; walking on those looks like walking on
     /// thin air.
     private var regularApp: [Int32: Bool] = [:]
+    private var regularAppMiss: [Int32: CFTimeInterval] = [:]
 
     private func isRegularApp(_ pid: Int32) -> Bool {
         if let known = regularApp[pid] { return known }
+        // A "no" is only kept a moment: the app may not be known yet, or
+        // may turn regular when it opens a window.
+        let now = CACurrentMediaTime()
+        if let t = regularAppMiss[pid], now - t < 2 { return false }
         let policy = NSRunningApplication(processIdentifier: pid)?.activationPolicy
         let regular = policy == .regular
-        regularApp[pid] = regular
+        if regular { regularApp[pid] = true } else { regularAppMiss[pid] = now }
         if regularApp.count > 200 { regularApp.removeAll() }
+        if regularAppMiss.count > 200 { regularAppMiss.removeAll() }
         return regular
     }
 
     /// Whether a process is Notification Center, by bundle rather than by
     /// its (translated) name.
     private var notificationCenter: [Int32: Bool] = [:]
+    private var notificationCenterMiss: [Int32: CFTimeInterval] = [:]
 
     private func isNotificationCenter(_ pid: Int32) -> Bool {
         if let known = notificationCenter[pid] { return known }
+        let now = CACurrentMediaTime()
+        if let t = notificationCenterMiss[pid], now - t < 2 { return false }
         let nc = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.notificationcenterui"
-        notificationCenter[pid] = nc
+        if nc { notificationCenter[pid] = true } else { notificationCenterMiss[pid] = now }
         if notificationCenter.count > 200 { notificationCenter.removeAll() }
+        if notificationCenterMiss.count > 200 { notificationCenterMiss.removeAll() }
         return nc
     }
 
     /// Each process's bundle identifier, looked up once.
     private var bundleIDs: [Int32: String] = [:]
+    private var bundleIDMiss: [Int32: CFTimeInterval] = [:]
 
     private func bundleID(_ pid: Int32) -> String? {
-        if let known = bundleIDs[pid] { return known.isEmpty ? nil : known }
+        if let known = bundleIDs[pid] { return known }
+        let now = CACurrentMediaTime()
+        if let t = bundleIDMiss[pid], now - t < 2 { return nil }
         let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
-        bundleIDs[pid] = id
+        if id.isEmpty { bundleIDMiss[pid] = now } else { bundleIDs[pid] = id }
         if bundleIDs.count > 200 { bundleIDs.removeAll() }
+        if bundleIDMiss.count > 200 { bundleIDMiss.removeAll() }
         return id.isEmpty ? nil : id
     }
 

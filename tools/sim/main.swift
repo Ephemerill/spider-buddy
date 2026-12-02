@@ -96,7 +96,17 @@ func settle(_ spider: Spider, seconds: CGFloat, cursor: V2? = nil) -> String {
     return spider.debugState
 }
 
+var failedChecks = 0
+/// Ends the run with a status: a cut-short run always fails; failed checks
+/// fail it only with SIM_STRICT=1 (a few checks are known to be flaky).
+func finishRun(cutShort: Bool = false) -> Never {
+    if failedChecks > 0 { print("\n\(failedChecks) check(s) FAILED") }
+    let strict = ProcessInfo.processInfo.environment["SIM_STRICT"] == "1"
+    exit(cutShort || (strict && failedChecks > 0) ? 1 : 0)
+}
+
 func expect(_ label: String, _ ok: Bool, _ detail: String = "") {
+    if !ok { failedChecks += 1 }
     print("  [\(ok ? "ok  " : "FAIL")] \(label)\(detail.isEmpty ? "" : "  — \(detail)")")
 }
 
@@ -2160,7 +2170,7 @@ do {
           let top = loop.segs.firstIndex(where: { $0.facing == .up }),
           let side = loop.segs.firstIndex(where: { $0.facing == .left || $0.facing == .right }),
           let under = loop.segs.firstIndex(where: { $0.facing == .down }) else {
-        print("  [skip] commotion: no window loop"); exit(0)
+        print("  [skip] commotion: no window loop"); failedChecks += 1; finishRun(cutShort: true)
     }
     func fresh() -> Spider {
         let s = Spider(map: cm)
@@ -3059,7 +3069,7 @@ do {
           let top = loop.segs.firstIndex(where: { $0.facing == .up }),
           let side = loop.segs.firstIndex(where: { $0.facing == .left || $0.facing == .right }),
           let under = loop.segs.firstIndex(where: { $0.facing == .down }) else {
-        print("  [skip] music: no window loop"); exit(0)
+        print("  [skip] music: no window loop"); failedChecks += 1; finishRun(cutShort: true)
     }
     let verbose = ProcessInfo.processInfo.environment["SIM_MUSIC"] != nil
     /// A spider on top of the window, with music at `bpm` from `from`
@@ -3283,3 +3293,4 @@ for r in runs where r.px > 5 {
 for (k, v) in byWhat.sorted(by: { $0.value.px > $1.value.px }) { print(String(format: "  %-20@ %4d over 5 px, %6.0f px in all", k as NSString, v.n, v.px)) }
 print("longest:")
 for r in runs.sorted(by: { $0.px > $1.px }).prefix(8) { print(String(format: "  %5.1f px over %3d frames  %@", r.px, r.frames, r.what as NSString)) }
+finishRun()

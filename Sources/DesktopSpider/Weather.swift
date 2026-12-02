@@ -45,7 +45,7 @@ enum WeatherKind: String, CaseIterable {
         case .drizzle: return "A fine, light rain"
         case .rain: return "Puddles and splashes"
         case .storm: return "Lightning and thunder"
-        case .hail: return "Ice, bouncing"
+        case .hail: return "Ice that bounces"
         case .snow: return "It settles on things"
         case .blizzard: return "Snow on a gale"
         case .windy: return "Everything blows about"
@@ -470,9 +470,9 @@ final class WeatherClock {
         advance(now)
         switch settings.mode {
         case .always:
-            return settings.always == .clear ? "Always clear skies" : "Always \(settings.always.label.lowercased())"
+            return settings.always == .clear ? "Always clear skies" : "Always: \(settings.always.label)"
         case .outside:
-            guard let o = outside else { return "Waiting to hear what it’s doing outside" }
+            guard let o = outside else { return "Checking the weather outside…" }
             return o == .clear ? "Clear, like it is outside" : "\(o.label), like it is outside"
         case .changing:
             let live = spells.filter { $0.strength(at: now) > 0.02 || $0.start > now }
