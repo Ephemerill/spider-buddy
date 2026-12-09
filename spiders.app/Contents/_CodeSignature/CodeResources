@@ -18,7 +18,7 @@
 		</data>
 		<key>Resources/Extension/manifest.json</key>
 		<data>
-		giclPglRTWDUoO2qdKNihbMFF7Y=
+		zWsJ0C0AWYZKRwu13XkgYi9TPDU=
 		</data>
 		<key>Resources/Extension/page.js</key>
 		<data>
@@ -30,11 +30,11 @@
 		</data>
 		<key>Resources/Extension/popup.js</key>
 		<data>
-		ELuJ7P5mpzJ04XV7WLcvJo5MCAc=
+		PGR8LEi9qHrPhOZjRDahL8y+O/o=
 		</data>
 		<key>Resources/Extension/worker.js</key>
 		<data>
-		tbOYug0RnFLAk4W9kwTi4vorZ8U=
+		fzI/qgOQFzEOiBkJALT/K8/W53E=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -73,7 +73,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			07GkxENZwun4JQoQvh0ClE5Ai4u9l3biOCFaPNbgjw0=
+			ztA0hBnT9PVaZgm0oq3kYsHfLRwywSCbZI89lyVN81E=
 			</data>
 		</dict>
 		<key>Resources/Extension/page.js</key>
@@ -94,14 +94,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			i+uszAvyn0qrMQAW4bsDLTmbxsiPTobPKMIOPilIUHE=
+			JjrmpQl7hrWUaXsElPLD22HTBS7YL5u9of7YCvTYro8=
 			</data>
 		</dict>
 		<key>Resources/Extension/worker.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			l5oMwKSJMSPWdwrGB4U77s6yauNiNJvFYevorwe2lwE=
+			uAGdtnCKGHA6nIR/OARLd1f+BYpjPk3/D/yDMftqfDA=
 			</data>
 		</dict>
 	</dict>

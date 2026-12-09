@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Spider Buddy",
   "version": "2.0.3",
-  "description": "Lets your Spider Buddy climb about on the page you are looking at: tells the app on your Mac where the boxes on the page are and how far you have scrolled. Nothing on the page is read, and nothing is sent anywhere else.",
+  "description": "Lets your spider climb the page you're on. Only the site name and where things sit on the page go to Spider Buddy on your Mac.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0jQCcKqb4z4JfcWKP/7fZSONNnXhzIml75UoXVayn8eLom1TBOXmqLxVIeHoma8d9sCfSOrx/0m6FdL7zTxNqL5Z6IBr1DjCVlTlAl8/Bbk9PKFWewv5L/gOfhcoIX3vcQJADxX8NEpLV8gAfAbQc0OSdSGYYkCwd4QVNL2TP9Buhuj7x8+k6KCs8odzNmFMm5ehsM/aRYtRKvQIJGV1jyunkp9wPkMJ7X9thkW+iVMNWMaRNlfrpQj55TGe2S/0EiKrzEb3Ji4Cdo0k1UtIglEEPrArR5R+4lEMNTuwhOV+wmNTTcT/G9NnCDAjBfvjcZGKK4OIPm5k6cpZNPXG2QIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": [

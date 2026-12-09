@@ -8,8 +8,8 @@
   <key>CFBundleExecutable</key><string>DesktopSpider</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleShortVersionString</key><string>1.0.1</string>
-  <key>CFBundleVersion</key><string>1.0.1</string>
+  <key>CFBundleShortVersionString</key><string>1.1.0</string>
+  <key>CFBundleVersion</key><string>1.1.0</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -19,9 +19,9 @@
   <key>SUPublicEDKey</key><string>XOyzaJD04viRmPjvWSW7qP2/DWJhofgLGDLXi0+Bcv4=</string>
   <key>SURequireSignedFeed</key><true/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>
-  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUEnableAutomaticChecks</key><false/>
   <key>SUScheduledCheckInterval</key><integer>86400</integer>
   <key>SpiderReportEndpoint</key><string>https://spider-buddy-reports.ephemerill.workers.dev</string>
-  <key>NSAudioCaptureUsageDescription</key><string>Your spider listens for the beat of whatever music is playing, so it can dance along. Nothing is recorded or kept.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Your spider listens for the beat of music playing on your Mac so it can dance along. Nothing is recorded or kept.</string>
 </dict>
 </plist>

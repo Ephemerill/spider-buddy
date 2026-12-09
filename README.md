@@ -38,8 +38,9 @@ are left around your desktop and fade away.
 **Hides from windows.** When a window comes down over it, it ducks out of the
 way. It can also play peek-a-boo behind a window's edge.
 
-**Has manners.** It lies down in a corner when a film goes full screen, can
-be kept in a box you draw on the desktop, and gets sleepy in Low Power Mode.
+**Has manners.** It lies down in a corner when a film goes full screen (you
+can turn this off with **Theater Mode** in Settings), can be kept in a box you
+draw on the desktop, and gets sleepy in Low Power Mode.
 
 **Reacts to your Mac.** Jumps at notifications, perks up when you plug in the
 charger, and notices rain where you are.
@@ -61,8 +62,8 @@ desktop immediately.
   styles, 60 coats (including rainbow, lava and camouflage), and 20 markings.
 - **Personality:** pick a temperament (Friendly, Shy, Hyper, Lazy, Curious,
   Show-off, Chill, Grumpy) or set six sliders.
-- **Gait and habits:** how it walks, and a dial for each thing it does on its
-  own.
+- **Gait and habits:** how it walks, an optional new leg system that poses all
+  eight legs in 3D, and a dial for each thing it does on its own.
 - **Thoughts:** chit-chat, encouragement, spider facts or Bible verses, plus
   your own lines.
 - **A name:** rest the pointer on it and a name tag appears.
