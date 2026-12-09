@@ -4,32 +4,36 @@
     <title>Spider Buddy</title>
     <link>https://github.com/Ephemerill/spider-buddy/releases</link>
     <item>
-      <title>Spider Buddy 1.0.1</title>
-      <pubDate>Fri, 16 Oct 2026 20:24:35 +0000</pubDate>
-      <sparkle:version>1.0.1</sparkle:version>
-      <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+      <title>Spider Buddy 1.1.0</title>
+      <pubDate>Wed, 09 Dec 2026 05:39:07 +0000</pubDate>
+      <sparkle:version>1.1.0</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <sparkle:fullReleaseNotesLink>https://github.com/Ephemerill/spider-buddy/releases/tag/v1.0.1</sparkle:fullReleaseNotesLink>
-      <description sparkle:format="markdown"><![CDATA[## What's new in 1.0.1
+      <sparkle:fullReleaseNotesLink>https://github.com/Ephemerill/spider-buddy/releases/tag/v1.1.0</sparkle:fullReleaseNotesLink>
+      <description sparkle:format="markdown"><![CDATA[## What's new in 1.1.0
 
-**It can talk.** On Macs with Apple Intelligence, turn on *Apple Intelligence* at the top of Studio ▸ Thoughts and your spider thinks its own thoughts out loud. Click its bubble, or right-click it, to talk back.
+**It climbs inside your apps.** Turn on *Climb Inside Apps* under Your Mac ▸ Inside Apps and your spider climbs about inside your windows too: along the cards, bars, pictures and buttons of a web page, and the panes and rows of an app like Spotify. It rides along when you scroll. Web pages need the Spider Buddy browser extension (Brave, Chrome and their kin), and the menu walks you through adding it. Other apps use Accessibility. Only the positions and sizes of things are learned. Nothing in a window or on a page is read, and nothing leaves your Mac. Apps and sites you'd rather it stayed off go on the Keep Out list, which already holds password managers. It's off until you turn it on.
 
-**My Spiders.** Save the spider you've made and try out new ones without losing it. Studio has a new *My Spiders* tab where you can bring any saved spider back out, make a copy or delete one. Studio also asks before Surprise Me or Start Over would throw away a spider you haven't saved.
+**Theater Mode switch.** When an app goes full screen, your spider settles at the edge and watches with you. If you'd rather it carried on as usual, turn off *Theater Mode* under Settings ▸ Behavior. A full-screen app's screen is then just a screen with only its edge to walk on, so it can walk, leap, spin silk and play there.
 
-**Desktop widgets are furniture.** It can stand and walk on your desktop widgets. Turn this off under Settings ▸ Behavior ▸ *Stand on Widgets*.
+**New leg system (optional).** Studio ▸ Gait has a new checkbox, *New leg system*, which poses all eight legs in 3D so they keep their places as the spider turns. It's off by default, and with it off the legs move exactly as before.
 
 **Fixes:**
-- On a window right under the menu bar it no longer keeps jumping and bumping its head when it heads for its hammock. It also gets to the hammock more directly.
-- Once it's settled in its hammock, windows no longer turn it out. Only moving the pointer over it wakes it, and it gets up gently instead of falling.
-- When you minimize a window it's standing on, it drops off straight away instead of riding the window into the Dock.
-- On Macs with a notch, it walks along the screen's top edge below the camera.
-- Fixed a brief flash in the middle of the screen.]]></description>
-      <enclosure url="https://github.com/Ephemerill/spider-buddy/releases/download/v1.0.1/SpiderBuddy-1.0.1.dmg" type="application/octet-stream" sparkle:edSignature="s5ya6UFK3EYbGtfOrhH5CKsKXg6SuDOkeqKBdXFj9JoHeEyQSj3nm5RS5TOBfa/tf6AXEcHPxs5pcU+8taenBQ==" length="5787929"/>
+- Wind in the habitat now shows: blown sand, gale snow, streaks and leaves.
+- Undo and Redo in the habitat no longer leave Save writing over the wrong saved habitat.
+- Long bug reports no longer fail partway. If the report service is busy, the app waits and carries on where it left off.
+- Changing Energy in Settings is no longer undone by Studio's older copy of your spider.
+- A saved habitat or spider with one bad part now loads the rest instead of failing altogether.
+- Better handling of several displays and of screens that change.
+- Many smaller fixes in how it finishes what it was doing when something interrupts it.
+
+The wording in the welcome tour, habitat, Studio and the panel is also shorter and plainer.]]></description>
+      <enclosure url="https://github.com/Ephemerill/spider-buddy/releases/download/v1.1.0/SpiderBuddy-1.1.0.dmg" type="application/octet-stream" sparkle:edSignature="wfx9vuZv7lsYRBtAhlNHdqJOISIxzwW4D2fI3NrtOKGBWSqP2TTz5tsUTHy3CVTPCaS+eFCz0/lb4CTAvIOOAw==" length="6007517"/>
     </item>
   </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: nxqzVXkeilV3fJW7vkclAqrKr7WmFTueCtTikt4tay0f/g22sH7BIVcL6zjDUOGlnEQk7jrTzmpHOwR2v6hmBw==
-length: 2364
+edSignature: hvOslSQoNMasVbcGUCWE6TNfKYUvqyu+XZaDbqBu7IWisLxhJiMHa7FwjcEjZaggLYmima1hKXCkvyKVhyPzAA==
+length: 3136
 -->
