@@ -30,7 +30,7 @@
 # fetching the release's .dmg, so there must only be one .dmg attached.
 #
 # The app and the .dmg are signed with the "Developer ID Application"
-# certificate in this Mac's keychain (SIGN_IDENTITY=<name> picks another),
+# certificate in this Mac's keychain that expires last (SIGN_IDENTITY=<name or SHA-1> picks another),
 # notarized by Apple with the notarytool credentials stored under the
 # keychain profile "spider-notary" (NOTARY_PROFILE=<name> for another), and
 # stapled, so they open without Gatekeeper warnings, even offline. Made once with:
@@ -152,8 +152,22 @@ fi
 
 if [ -n "$SIGNED" ]; then
   if [ -z "${SIGN_IDENTITY:-}" ]; then
-    SIGN_IDENTITY="$(security find-identity -v -p codesigning |
-      sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+    # The valid "Developer ID Application" certificate that expires last,
+    # named by its SHA-1: a renewed certificate and the one it replaces
+    # share a name, which codesign refuses as ambiguous while both are valid.
+    SIGN_IDENTITY="" best=0
+    for hash in $(security find-identity -v -p codesigning |
+        sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Developer ID Application: .*"$/\1/p'); do
+      end="$(security find-certificate -a -Z -p -c "Developer ID Application" |
+        awk -v h="$hash" '/^SHA-1 hash:/ { on = ($3 == h) }
+          on && /BEGIN CERT/ { p = 1 } on && p { print } /END CERT/ { p = 0 }' |
+        openssl x509 -noout -enddate | sed 's/^notAfter=//')"
+      end="$(date -j -f "%b %d %T %Y %Z" "$end" +%s)"
+      if [ "$end" -gt "$best" ]; then best="$end"; SIGN_IDENTITY="$hash"; fi
+    done
+    if [ -n "$SIGN_IDENTITY" ]; then
+      echo "==> Developer ID certificate $SIGN_IDENTITY (valid until $(date -r "$best" +%Y-%m-%d))"
+    fi
   fi
   [ -n "$SIGN_IDENTITY" ] || {
     echo "No \"Developer ID Application\" certificate in the keychain (UNSIGNED=1 releases without one)"; exit 1; }
