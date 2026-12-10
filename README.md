@@ -7,9 +7,10 @@ from the menu bar on a silk thread, and can be picked up and thrown around.
 ## Install
 
 1. Grab the `.dmg` from the [latest release](https://github.com/Ephemerill/spider-buddy/releases/latest).
-2. Open it and drag Spider to Applications.
+2. Open it and drag Spider Buddy to Applications.
 
-Needs macOS 13 or later. The app is signed and notarized, and updates itself.
+Needs macOS 13 or later on a Mac with Apple silicon. The app is signed and
+notarized, and updates itself.
 
 ## What it does
 
@@ -101,7 +102,7 @@ actually on the spider.
 
 Nothing is required. If you allow **Screen Recording**, it can match its
 camouflage to what is behind it and measure window corners more accurately.
-Pictures are looked at and never kept, and nothing is ever sent anywhere.
+Pictures are looked at and never kept.
 
 Climbing inside apps (off unless you turn it on) asks for **Accessibility**,
 to learn where the buttons, panes and rows in a window are, and for web pages
@@ -109,8 +110,13 @@ uses a browser extension that tells the app where the boxes on the page are.
 Either way only positions and sizes are learnt — nothing in a window or on a
 page is read — and nothing leaves your Mac.
 
-## More
+The only things that go online are the weather lookup (**Notice the Weather**,
+which uses a rough location from your internet connection), checks for updates,
+and bug reports you choose to send.
 
-This README is the short version. The full, detailed write-up of every
-behaviour, plus the code map, build and release notes, is in
-[README.complex.md](README.complex.md).
+## About this repository
+
+This repository holds Spider Buddy's releases and the feed the app checks for
+updates. The source code is no longer published here.
+
+Found a bug? Use **Report a Bug** in the app's menu, or open an issue here.
